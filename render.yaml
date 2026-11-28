@@ -5,8 +5,12 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /ready
     envVars:
+      - key: ENV
+        value: production
+      - key: DEMO_MODE
+        value: "false"
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY
