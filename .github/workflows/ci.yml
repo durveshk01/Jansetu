@@ -1,0 +1,81 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: jansetu_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:ci-only@localhost:5432/jansetu_test' || 'sqlite:///./ci.db' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements-dev.txt
+      - run: alembic upgrade head && alembic check
+      - run: TEST_DATABASE_URL="$DATABASE_URL" python -m pytest --cov=app --cov-report=term-missing
+      - run: ruff check app tests migrations && mypy --check-untyped-defs --ignore-missing-imports app
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm ci --prefix frontend && npm ci --prefix qa
+      - run: qa/node_modules/.bin/eslint --config qa/eslint.config.cjs frontend/app frontend/lib
+      - run: npm --prefix frontend run typecheck && node --experimental-transform-types --test frontend/tests/api.test.cjs
+      - run: npm --prefix frontend run build
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: docker compose up --build --wait
+      - run: docker compose exec -T api alembic check
+      - run: bash scripts/smoke.sh http://localhost:8000
+        env: {SMOKE_EMAIL: citizen@jansetu.demo, SMOKE_PASSWORD: 'JanSetuDemo!2026'}
+      - run: npm ci --prefix qa && cd qa && npx playwright install --with-deps chromium && npx playwright test
+      - if: always()
+        run: docker compose down -v
+  contract:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: blockchain}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: npm ci && npm test
+      - run: pip install -r ../backend/requirements-chain.txt httpx
+      - name: Verify a signed transaction through the API
+        run: |
+          npx hardhat node --hostname 127.0.0.1 > /dev/null 2>&1 &
+          node_pid=$!
+          trap 'kill "$node_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            curl --silent --fail http://127.0.0.1:8545 > /dev/null && break
+            sleep 1
+          done
+          python ../scripts/check_anchor.py
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.2 git /repo --redact
