@@ -1,5 +1,70 @@
-import './globals.css';
-import type { Metadata } from 'next';
-import Link from 'next/link';
-export const metadata:Metadata={title:'JanSetu | Citizen Services',description:'Connecting Citizens. Empowering Governance. Building Smarter Cities.'};
-export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body><header className="topbar"><div className="shell nav"><Link className="brand" href="/"><span className="brandmark">J</span>JanSetu</Link><nav className="links"><Link href="/services">Services</Link><Link href="/schemes">Schemes</Link><Link href="/citizen/report-issue">Report issue</Link><Link href="/admin">Administration</Link><Link className="btn secondary" href="/login">Sign in</Link></nav></div></header>{children}<footer className="footer"><div className="shell"><strong>JanSetu</strong><p>Connecting citizens with responsive, transparent civic services.</p><small>Educational demonstration platform · Fictional sample data · Not an official government website</small></div></footer></body></html>}
+import Tr from "./Translation";
+import "./globals.css";
+import type { Metadata } from "next";
+import Link from "next/link";
+import localFont from "next/font/local";
+import { PortalProvider } from "./PortalContext";
+import Brand from "./Brand";
+import SiteHeader from "./SiteHeader";
+
+const geist = localFont({
+  src: "../node_modules/next/dist/next-devtools/server/font/geist-latin.woff2",
+  variable: "--font-geist",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "JanSetu | Citizen Services",
+  description:
+    "Report local issues, follow your requests and explore citizen services with JanSetu.",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" className={geist.variable}>
+      <body>
+        <PortalProvider>
+          <a className="skip-link" href="#main-content">
+            <Tr>Skip to content</Tr>
+          </a>
+          <SiteHeader />
+          {children}
+          <footer className="footer">
+            <div className="shell">
+              <div className="footer-row">
+                <Link href="/" aria-label="JanSetu home">
+                  <Brand />
+                </Link>
+                <nav aria-label="Footer navigation">
+                  <Link href="/transparency">
+                    <Tr>Transparency</Tr>
+                  </Link>
+                  <Link href="/about">
+                    <Tr>About JanSetu</Tr>
+                  </Link>
+                  <Link href="/services">
+                    <Tr>Services</Tr>
+                  </Link>
+                  <Link href="/register">
+                    <Tr>Create an account</Tr>
+                  </Link>
+                </nav>
+              </div>
+              <p>
+                <Tr>
+                  JanSetu is an educational prototype. Sample records are
+                  fictional. For official guidance, contact the relevant
+                  authority.
+                </Tr>
+              </p>
+            </div>
+          </footer>
+        </PortalProvider>
+      </body>
+    </html>
+  );
+}

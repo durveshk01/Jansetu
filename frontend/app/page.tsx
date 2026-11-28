@@ -1,3 +1,176 @@
-import Link from 'next/link';import {ArrowRight,ShieldCheck,MapPin,MessagesSquare,ClipboardList,Building2,Activity,FileCheck2} from 'lucide-react';
-const services=[['Report a civic issue','Send a location-aware complaint and follow each update.',MapPin,'/citizen/report-issue'],['Track a request','See the latest status, department and activity timeline.',Activity,'/citizen/complaints'],['Discover schemes','Browse guidance and check demonstration eligibility rules.',FileCheck2,'/schemes'],['Ask the assistant','Find answers from the curated local service knowledge base.',MessagesSquare,'/citizen/assistant'],['Transparent records','Review complaint audit references and verification status.',ShieldCheck,'/verify-record'],['Government portal','Review queues, assignments and service performance.',Building2,'/admin'] ] as const;
-export default function Home(){return <><section className="hero"><div className="shell hero-grid"><div><div className="eyebrow">Citizen services · Connected governance</div><h1>Your Voice. Your City. Your Government.</h1><p>An intelligent digital platform connecting citizens with government services through AI, transparency, and smart governance.</p><div className="hero-actions"><Link className="btn" href="/citizen/report-issue">Report a Problem <ArrowRight size={16} style={{marginLeft:9}}/></Link><Link className="btn secondary" href="/services">Explore Services</Link></div></div><div className="visual"><div className="eyebrow">A clearer way to get things moving</div><h3 style={{color:'#112849',fontSize:22}}>Your neighbourhood, in view</h3><p className="muted">Report an issue, share its location and follow progress in one place.</p><div className="city"><div className="building" style={{left:'10%',height:90,width:75}}/><div className="building" style={{left:'33%',height:130,width:90,background:'#91adb0'}}/><div className="building" style={{left:'63%',height:104,width:82}}/><div className="road"/><MapPin className="pin" style={{left:'48%',top:'42%'}} size={26}/></div></div></div></section><section className="shell"><div className="stats"><div className="card stat"><strong>One</strong><span className="muted">connected service portal</span></div><div className="card stat"><strong>24/7</strong><span className="muted">complaint tracking access</span></div><div className="card stat"><strong>AI</strong><span className="muted">assisted issue triage</span></div><div className="card stat"><strong>Open</strong><span className="muted">status history and audit trail</span></div></div></section><section className="section"><div className="shell"><div className="pagehead"><div className="eyebrow">One place to get started</div><h2>Services designed around citizens</h2><p className="muted">Clear reporting, practical service guidance and transparent follow-through.</p></div><div className="grid3">{services.map(([title,desc,Icon,href])=><Link href={href} className="card" key={title}><div className="iconbox"><Icon size={21}/></div><h3>{title}</h3><p className="muted">{desc}</p><span style={{color:'#087f8c',fontWeight:700,fontSize:14}}>Explore <ArrowRight size={14}/></span></Link>)}</div></div></section><section className="section" style={{background:'white'}}><div className="shell grid2"><div><div className="eyebrow">How JanSetu works</div><h2>From a local concern to a clear next step</h2><p className="lead">Share what happened and where. Local AI suggestions help officials triage the report. Follow the status and department updates in your own account.</p><Link className="btn teal" href="/register">Create a citizen account</Link></div><div className="card"><div className="timeline"><div className="item"><b>1. Describe the issue</b><p className="muted">Add details, a location and optional evidence.</p></div><div className="item"><b>2. Review suggestions</b><p className="muted">Category and priority are estimates for human review.</p></div><div className="item"><b>3. Track official updates</b><p className="muted">See a status timeline from submission to resolution.</p></div></div></div></div></section><section className="section"><div className="shell notice"><b>Demonstration notice.</b> JanSetu is an educational prototype. Sample accounts, complaints, locations and scheme records are fictional and are not municipal data or official government guidance.</div></section></>}
+import Tr from "./Translation";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpenCheck,
+  CheckCheck,
+  Compass,
+  FilePenLine,
+  Layers,
+  Lightbulb,
+  MapPinned,
+  Route,
+  Waves,
+} from "lucide-react";
+import ServiceCards from "./ServiceCards";
+
+const mapShortcuts = [
+  {
+    position: "lighting",
+    label: "Street lighting",
+    category: "Electricity and streetlights",
+    icon: Lightbulb,
+  },
+  {
+    position: "road",
+    label: "Road repair",
+    category: "Roads and potholes",
+    icon: Route,
+  },
+  {
+    position: "water",
+    label: "Water supply",
+    category: "Water supply",
+    icon: Waves,
+  },
+] as const;
+
+const steps = [
+  {
+    title: "Describe the issue",
+    text: "Add a short description and a location so the service team knows where to look.",
+    icon: FilePenLine,
+  },
+  {
+    title: "Get a tracking ID",
+    text: "Your report receives a reference while the team reviews its category and priority.",
+    icon: BookOpenCheck,
+  },
+  {
+    title: "Follow the updates",
+    text: "Open your complaint timeline to see department changes and progress.",
+    icon: CheckCheck,
+  },
+];
+
+export default function Home() {
+  return (
+    <main id="main-content" className="shell home">
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-copy">
+          <div className="hero-kicker">
+            <span aria-hidden="true" /> <Tr>Citizen portal</Tr>
+          </div>
+          <h1 id="hero-title">
+            <Tr>Your city.</Tr>
+            <br />
+            <em>
+              <Tr>Your voice.</Tr>
+            </em>
+          </h1>
+          <p>
+            <Tr>
+              Report local issues, track progress and discover public services
+              for your community.
+            </Tr>
+          </p>
+          <div className="hero-actions">
+            <Link className="btn primary-hero" href="/citizen/report-issue">
+              <MapPinned size={17} aria-hidden="true" />
+              <Tr>Report an issue</Tr>
+            </Link>
+            <Link className="btn outline-hero" href="/citizen/complaints">
+              <Tr>Track a request</Tr>{" "}
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+        <div
+          className="hero-map"
+          role="group"
+          aria-label="Report an issue by category"
+        >
+          <span className="map-key">
+            <Layers size={13} aria-hidden="true" /> <Tr>Neighbourhood map</Tr>
+          </span>
+          <span className="north" aria-hidden="true">
+            N<i />
+          </span>
+          {mapShortcuts.map(({ position, label, category, icon: Icon }) => (
+            <Link
+              key={position}
+              className={`map-marker marker-${position}`}
+              href={`/citizen/report-issue?category=${encodeURIComponent(category)}`}
+              aria-label={`Report an issue with ${label.toLowerCase()}`}
+            >
+              <span className="marker-symbol">
+                <Icon size={16} strokeWidth={2} aria-hidden="true" />
+              </span>
+              <span className="marker-label">
+                <Tr>{label}</Tr>
+              </span>
+            </Link>
+          ))}
+          <span className="map-caption">
+            <Tr>Illustrative map</Tr>
+          </span>
+        </div>
+      </section>
+
+      <section className="home-section" aria-labelledby="service-title">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">
+              <span aria-hidden="true" /> <Tr>Citizen services</Tr>
+            </div>
+            <h2 id="service-title">
+              <Tr>How can we help?</Tr>
+            </h2>
+          </div>
+          <Link className="text-link" href="/services">
+            <Tr>View all services</Tr>{" "}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+        <ServiceCards featured />
+      </section>
+
+      <section className="how-section" aria-labelledby="how-title">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">
+              <span aria-hidden="true" /> <Tr>How it works</Tr>
+            </div>
+            <h2 id="how-title">
+              <Tr>From report to resolution.</Tr>
+            </h2>
+          </div>
+        </div>
+        <ol className="steps">
+          {steps.map(({ title, text, icon: Icon }) => (
+            <li key={title}>
+              <Icon size={20} aria-hidden="true" />
+              <div>
+                <h3>
+                  <Tr>{title}</Tr>
+                </h3>
+                <p>
+                  <Tr>{text}</Tr>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <aside className="help-strip">
+        <Compass size={25} aria-hidden="true" />
+        <p>
+          <Tr>Need help finding a service?</Tr>
+        </p>
+        <Link href="/citizen/assistant" className="text-link">
+          <Tr>Ask the assistant</Tr> <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </aside>
+    </main>
+  );
+}
