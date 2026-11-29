@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     seed_demo_data: bool = False
     upload_dir: str = "./private_uploads"
+    attachment_storage: Literal["filesystem", "database"] = "filesystem"
     max_upload_mb: int = Field(default=10, ge=1, le=50)
     escalation_token: SecretStr | None = None
 
