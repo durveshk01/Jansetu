@@ -2,13 +2,13 @@
 
 JanSetu is an educational civic-service portal. A citizen can report a local issue, follow its timeline, attach evidence, rate a resolution and reopen the case. Department staff work from a scoped queue. The public transparency page shows aggregate service statistics.
 
-**Release status — ready for cloud deployment.** The release passed local SQLite, PostgreSQL, Docker Compose, Chrome and Hardhat checks. Publication, hosted CI and a live API smoke test are pending. [Verification](docs/verification.md)
+**JanSetu is live on Vercel Hobby and Neon Free.** The login page displays the fictional citizen credentials. Use demo data only. [Open the portal](https://jansetu-bay.vercel.app) · [API readiness](https://jansetu-api.vercel.app/ready) · [Verification](docs/verification.md)
 
 ![JanSetu homepage with service shortcuts and an illustrated neighbourhood map](docs/screenshots/desktop.png)
 
 [Mobile screenshot](docs/screenshots/mobile.png)
 
-## Verified locally
+## Verified workflows
 
 - A browser test signs in as a citizen, files a complaint, signs in separately as an officer, assigns the complaint and checks the citizen's timeline. It then resolves, rates and reopens the case.
 - API tests exercise department and citizen access rules, persistent feedback, private attachment access, internal comments, duplicate merges, invalid transitions and repeated SLA escalation.
@@ -26,7 +26,7 @@ flowchart LR
   API --> ORM[SQLAlchemy]
   ORM --> DB[(SQLite or PostgreSQL)]
   API --> ML[Local scikit-learn baseline]
-  API --> Files[Private attachment files]
+  API --> Files[Private files in filesystem mode]
   API -. optional signed transaction .-> EVM[JanSetuAudit contract]
 ```
 
@@ -79,7 +79,7 @@ Set variables in the process environment or hosting dashboard. The backend reads
 | `CORS_ORIGINS` | Comma-separated exact frontend origins, including any permitted preview origins |
 | `NEXT_PUBLIC_API_URL` | Public backend origin used by Next.js |
 | `PORT` | Backend listening port in the container, default 8000 |
-| `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Private file storage and size limit. Demo attachments are capped at 2 MiB and three per case |
+| `ATTACHMENT_STORAGE`, `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Choose `filesystem` (default, uses `UPLOAD_DIR`) or `database` (hosted demo). Demo uploads are capped at 2 MiB and three per case |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Optional input to the administrator CLI. Interactive passwords are hidden |
 | `ESCALATION_TOKEN` | Scheduler credential for the protected escalation endpoint |
 | `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONFIRMATIONS` | Optional EVM connection, contract, authorized signer and confirmation depth |
@@ -108,6 +108,6 @@ The smoke script needs `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a test citizen and
 
 ## Deployment and limits
 
-Deployment instructions cover Neon, Koyeb and Vercel. A public demo URL will be added after live verification. Local file uploads require persistent storage for retention. Bearer tokens expire and logout clears the browser session. A database-only hash chain needs an independent trusted anchor to detect a complete rewrite. The free-instance memory limit still requires a container measurement under realistic traffic. [Deployment steps](DEPLOY_STEPS.md) · [Security](docs/security.md) · [Audit design](docs/blockchain.md)
+The hosted portal and API use separate Vercel Hobby projects. Neon Free stores complaints, audit history and private attachment bytes. Cold starts and free-tier storage and compute quotas apply. The public installation uses the local hash-chain verifier. Independent EVM anchoring requires a separately configured signer and contract. [Deployment steps](DEPLOY_STEPS.md) · [Security](docs/security.md) · [Audit design](docs/blockchain.md)
 
 Licensed under the [MIT License](LICENSE).

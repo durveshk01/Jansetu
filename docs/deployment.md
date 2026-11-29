@@ -1,3 +1,3 @@
 # Deployment
 
-Use the root deployment guide for the Koyeb Docker build, Neon connection, Vercel root directory, exact CORS origins, scheduled escalation and live smoke test. The latest run was local. Cloud release and main-branch CI are not verified. [Deployment steps](../DEPLOY_STEPS.md) · [Verification](verification.md)
+The educational demo runs the portal and FastAPI service on Vercel Hobby, with a dedicated Neon Free database. GitHub Actions invokes the protected escalation endpoint. [Portal](https://jansetu-bay.vercel.app) · [API readiness](https://jansetu-api.vercel.app/ready) · [Deployment steps](../DEPLOY_STEPS.md) · [Verification](verification.md)

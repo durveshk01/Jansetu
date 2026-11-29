@@ -1,10 +1,11 @@
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -211,25 +212,31 @@ async def upload(
     raw = await file.read(limit * 1024**2 + 1)
     if len(raw) > limit * 1024**2:
         raise HTTPException(413, "Attachment exceeds configured size limit")
-    folder = Path(config.upload_dir)
-    folder.mkdir(parents=True, exist_ok=True)
     fid = str(uuid4())
-    dest = folder / fid
     name = Path(file.filename or "attachment").name[:255]
+    dest = (
+        Path(config.upload_dir) / fid
+        if config.attachment_storage == "filesystem"
+        else None
+    )
     try:
-        dest.write_bytes(raw)
+        if dest is not None:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
         db.add(
             Attachment(
                 id=fid,
                 complaint_id=case.id,
                 filename=name,
                 content_type=file.content_type,
-                path=str(dest),
+                path=str(dest) if dest is not None else "",
+                content=raw if dest is None else None,
             )
         )
         db.commit()
     except Exception:
-        dest.unlink(missing_ok=True)
+        if dest is not None:
+            dest.unlink(missing_ok=True)
         raise
     return {"id": fid, "filename": name, "private": True, "bytes": len(raw)}
 
@@ -243,11 +250,18 @@ def download(
 ):
     case = get_case(db, user, cid)
     attachment = db.get(Attachment, aid)
-    if (
-        not attachment
-        or attachment.complaint_id != case.id
-        or not Path(attachment.path).is_file()
-    ):
+    if not attachment or attachment.complaint_id != case.id:
+        raise HTTPException(404, "Attachment unavailable")
+    if not attachment.path and attachment.content is not None:
+        return Response(
+            attachment.content,
+            media_type=attachment.content_type,
+            headers={
+                "Content-Disposition": "attachment; filename*=UTF-8''"
+                + quote(attachment.filename, safe="")
+            },
+        )
+    if not Path(attachment.path).is_file():
         raise HTTPException(404, "Attachment unavailable")
     return FileResponse(
         attachment.path,

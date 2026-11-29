@@ -12,7 +12,7 @@ from app.database import SessionLocal
 from app.main import app, windows
 from app.models import AuditRecord, Complaint, Feedback, Notification, User
 from app.services.escalation import escalate
-from app.settings import Settings, normalize_database_url
+from app.settings import Settings, normalize_database_url, settings
 
 
 @pytest.fixture(scope="module")
@@ -209,7 +209,9 @@ def test_escalation_once_and_broken_link(client, auth):
     )
 
 
-def test_private_files_and_comments(client, auth):
+@pytest.mark.parametrize("storage", ["filesystem", "database"])
+def test_private_files_and_comments(client, auth, monkeypatch, storage):
+    monkeypatch.setattr(settings(), "attachment_storage", storage)
     case = new_case(client, auth)
     endpoint = "/api/complaints/" + case["id"] + "/attachments"
     image = BytesIO()
@@ -220,6 +222,11 @@ def test_private_files_and_comments(client, auth):
         files={"file": ("map.png", image.getvalue(), "image/png")},
     )
     assert attachment.status_code == 200
+    monkeypatch.setattr(
+        settings(),
+        "attachment_storage",
+        "filesystem" if storage == "database" else "database",
+    )
     link = endpoint + "/" + attachment.json()["id"]
     assert client.get(link, headers=auth("citizen2")).status_code == 404
     assert client.get(link, headers=auth("manager2")).status_code == 404
