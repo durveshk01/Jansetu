@@ -1,102 +1,113 @@
 # JanSetu
 
-**Connecting Citizens. Empowering Governance. Building Smarter Cities.**
+JanSetu is an educational civic-service portal. A citizen can report a local issue, follow its timeline, attach evidence, rate a resolution and reopen the case. Department staff work from a scoped queue. The public transparency page shows aggregate service statistics.
 
-JanSetu is a local-first smart governance prototype for citizen services, civic issue reporting, and transparent administration. It provides a connected React/Next.js portal and FastAPI API, with SQLite for zero-setup demos and PostgreSQL/PostGIS configuration for deployment.
+**Release status — ready for cloud deployment.** The release passed local SQLite, PostgreSQL, Docker Compose, Chrome and Hardhat checks. Publication, hosted CI and a live API smoke test are pending. [Verification](docs/verification.md)
 
-## What works in this prototype
+![JanSetu homepage with service shortcuts and an illustrated neighbourhood map](docs/screenshots/desktop.png)
 
-- Public landing, service, scheme, login, and registration pages, with citizen and administration workspaces.
-- JWT authentication, hashed passwords, role checks, citizen complaint ownership, and seeded demo accounts.
-- Complaint filing, attachments, categorization and priority suggestions, duplicate suggestions, department recommendation, status history, comments, feedback, and reopen workflow.
-- SLA deadline calculations and an API-triggered escalation worker entry point.
-- Curated demo scheme directory and transparent rule-based eligibility checks.
-- Deterministic multilingual FAQ assistant with source labels; no LLM key required.
-- GIS complaint feed and map interface, CSV reports, notifications, blockchain audit service interface, and a Solidity audit contract.
-- Docker Compose for API, frontend, PostGIS, and local Hardhat node.
+[Mobile screenshot](docs/screenshots/mobile.png)
 
-This is an educational demonstration, not an official government service. Seeded complaints, schemes, statistics, users, and locations are fictional. Demo SLAs are configurable and are not official service commitments. Scheme and service guidance must be checked against the linked authority before use.
+## Verified locally
+
+- A browser test signs in as a citizen, files a complaint, signs in separately as an officer, assigns the complaint and checks the citizen's timeline. It then resolves, rates and reopens the case.
+- API tests exercise department and citizen access rules, persistent feedback, private attachment access, internal comments, duplicate merges, invalid transitions and repeated SLA escalation.
+- The local audit verifier recomputes event hashes in sequence and identifies a modified record. The optional EVM adapter signed a transaction on a local Hardhat network and verified its receipt after the second confirmation.
+- The public analytics service returns median and 90th-percentile resolution times, SLA compliance, monthly category counts and coarse location cells. Tests use known durations to check the calculations.
+- The language selector persists English, Hindi or Marathi across navigation. Stored complaint text, some operational messages and source citations retain their original language.
+- The synthetic English classifier achieved **0.407 holdout accuracy on 27 examples**. Its per-class scores and confusion matrix are published. [Baseline report](docs/ai-pipeline.md)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Citizen[Citizen portal] --> UI[Next.js / React]
-  Official[Officer and admin portal] --> UI
-  UI --> API[FastAPI REST API]
-  API --> DB[(SQLAlchemy: SQLite or PostgreSQL/PostGIS)]
-  API --> AI[Local classification, priority, duplicate and FAQ services]
-  API --> GIS[GeoJSON and map filters]
-  API --> Audit[Blockchain audit adapter]
-  Audit --> Chain[Optional local EVM / Hardhat]
+  Browser[Next.js 15 portal] --> API[FastAPI routers]
+  Scheduler[Scheduled GitHub Action] --> API
+  API --> ORM[SQLAlchemy]
+  ORM --> DB[(SQLite or PostgreSQL)]
+  API --> ML[Local scikit-learn baseline]
+  API --> Files[Private attachment files]
+  API -. optional signed transaction .-> EVM[JanSetuAudit contract]
 ```
 
 ## Run locally
 
-Requirements: Python 3.11+, Node.js 20+, npm. Docker is optional.
+Use Python 3.12 and Node 24 for the documented setup. The Compose build installs its own dependencies.
 
-1. Copy `.env.example` to `.env` and adjust values if needed.
-2. Start API:
-
-   ```powershell
-   cd backend
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload --port 8000
-   ```
-
-   Tables and fictional demo data are created on startup. API docs: http://localhost:8000/docs.
-
-3. Start frontend in another terminal:
-
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
-   Visit http://localhost:3000. Set `NEXT_PUBLIC_API_URL` if the API is hosted elsewhere.
-
-### Demo accounts
-
-All demo accounts use password `JanSetuDemo!2026`.
-
-| Role | Email |
-|---|---|
-| Administrator | admin@jansetu.demo |
-| Department manager | manager@jansetu.demo |
-| Department officer | officer@jansetu.demo |
-| Citizen | citizen@jansetu.demo |
-
-Change demo passwords and the JWT secret before any shared or deployed use.
-
-## Docker
+In PowerShell, from the repository root, start the API in demo mode.
 
 ```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+$env:ENV = 'demo'
+$env:DEMO_MODE = 'true'
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal start the portal.
+
+```powershell
+cd frontend
+npm ci
+$env:NEXT_PUBLIC_API_URL = 'http://localhost:8000'
+npm run dev
+```
+
+Open `http://localhost:3000`. API documentation is at `http://localhost:8000/docs`. The demo banner shows the fictional citizen credentials. The seeded road officer is `officer@jansetu.demo` and uses the same demo password. Use a separate database for real accounts.
+
+## Run with Docker
+
+```sh
 docker compose up --build
 ```
 
-The compose configuration provides the frontend, FastAPI, PostGIS, and a local Hardhat node. The API defaults to SQLite for a zero-service local start; set `DATABASE_URL` to the PostGIS service URL to use it. Docker startup, contract deployment, and frontend production builds have not been verified in every host environment.
+The default stack starts a PostGIS database, a migrating API and the frontend. The Compose acceptance run passed the complaint smoke test and all three browser scenarios. The local EVM node is available through the optional `chain` profile.
 
-## AI, GIS, and audit limits
+## Configuration
 
-`backend/app/services/ai.py` is a transparent local rules and token-similarity baseline, not a trained model. It exposes confidence and rationale and is intended only to assist human triage. Image inspection records safe metadata and basic image characteristics; no pretrained vision weights are bundled. Voice can use browser speech recognition, with a text fallback. The assistant answers only from a small curated demo FAQ and identifies that source; it does not claim to be a government authority.
+Set variables in the process environment or hosting dashboard. The backend reads process variables. The frontend embeds its public API URL at build time.
 
-GIS data is returned as GeoJSON. PostGIS is optional and intended for spatial deployment queries. Blockchain writes are pending/unavailable unless a contract and signer are configured; database audit records are not represented as blockchain-verified. The Solidity contract stores only hashes and non-sensitive references.
+| Variable | Purpose |
+| --- | --- |
+| `ENV` | `development`, `test`, `demo` or `production` |
+| `DATABASE_URL` | SQLite file locally or a PostgreSQL connection string. Both `postgres://` and `postgresql://` are normalized to the psycopg 3 driver |
+| `SECRET_KEY` | Private JWT signing secret, at least 32 characters in production |
+| `JWT_EXPIRE_MINUTES` | Token lifetime, default 720 minutes |
+| `DEMO_MODE` | Enables fictional seeds, the credentials banner and demo limits. Production rejects demo mode |
+| `SEED_DEMO_DATA` | Legacy demo alias, also rejected in production |
+| `CORS_ORIGINS` | Comma-separated exact frontend origins, including any permitted preview origins |
+| `NEXT_PUBLIC_API_URL` | Public backend origin used by Next.js |
+| `PORT` | Backend listening port in the container, default 8000 |
+| `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Private file storage and size limit. Demo attachments are capped at 2 MiB and three per case |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Optional input to the administrator CLI. Interactive passwords are hidden |
+| `ESCALATION_TOKEN` | Scheduler credential for the protected escalation endpoint |
+| `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONFIRMATIONS` | Optional EVM connection, contract, authorized signer and confirmation depth |
 
-## Security and deployment
+For a non-demo installation, run migrations and create staff from the backend directory.
 
-Configure `SECRET_KEY`, `DATABASE_URL`, `CORS_ORIGINS`, and optional `BLOCKCHAIN_*` settings from the environment. Use HTTPS, secure cookie/session settings, managed secret storage, private object storage, backup/retention policies, and rate limiting at the production gateway. File uploads are size/type checked and stored locally under a private backend directory in development. PostgreSQL migrations are represented by SQLAlchemy metadata bootstrap in this prototype; Alembic migration history still needs to be generated before production rollout. Do not expose demo data or credentials in a public deployment.
+```sh
+alembic upgrade head
+python -m app.cli create-admin --email admin@example.org
+python -m app.cli create-staff --email officer@example.org --role department_officer --department "Road Maintenance"
+```
 
-## API overview
+## Checks
 
-See [docs/api.md](docs/api.md), or interactive OpenAPI docs at `/docs`. Main groups: `/api/auth`, `/api/complaints`, `/api/ai`, `/api/departments`, `/api/admin`, `/api/schemes`, `/api/gis`, `/api/blockchain`, `/api/notifications`, and `/api/reports`.
+| Directory | Command |
+| --- | --- |
+| `backend` | `python -m pytest --cov=app --cov-report=term-missing` |
+| `backend` | `alembic upgrade head && alembic check` |
+| `backend` | `ruff check app tests migrations` and `mypy --check-untyped-defs --ignore-missing-imports app` |
+| `frontend` | `npm run typecheck`, `npm test`, `npm run build` |
+| `qa` | `npm install`, `npm run lint`, `npx playwright install chromium`, `npm run test:e2e` against the running demo |
+| `blockchain` | `npm install && npm test` |
+| Repository root | `python ml/training/train_classifier.py` and `bash scripts/smoke.sh "$API_BASE_URL"` |
 
-## Tests
+The smoke script needs `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a test citizen and **creates a complaint**. For Postgres tests use a disposable database and set both `DATABASE_URL` and `TEST_DATABASE_URL`. The GitHub workflow includes SQLite, Postgres, browser, image build, contract and secret-scan jobs. [CI configuration](.github/workflows/ci.yml)
 
-Backend tests are in `backend/tests`. Run `cd backend; pip install -r requirements.txt; pytest`. Frontend build/lint: `cd frontend; npm install; npm run build`.
+## Deployment and limits
 
-## Future work
+Deployment instructions cover Neon, Koyeb and Vercel. A public demo URL will be added after live verification. Local file uploads require persistent storage for retention. Bearer tokens expire and logout clears the browser session. A database-only hash chain needs an independent trusted anchor to detect a complete rewrite. The free-instance memory limit still requires a container measurement under realistic traffic. [Deployment steps](DEPLOY_STEPS.md) · [Security](docs/security.md) · [Audit design](docs/blockchain.md)
 
-Production-ready email verification and reset flows, curated government source review, model training and evaluation, real object storage, scheduled task queue, complete Alembic history, richer accessibility/localization QA, browser E2E coverage, and verified contract deployment are future work. No production deployment has been performed.
+Licensed under the [MIT License](LICENSE).

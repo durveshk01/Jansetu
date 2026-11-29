@@ -1,3 +1,9 @@
-# Blockchain audit design
+# Audit records
 
-`JanSetuAudit.sol` accepts complaint reference, event type and event-data hashes from authorized signers. It contains no citizen PII or descriptions. The frontend/API reports `PENDING` for database events unless a chain transaction is explicitly confirmed. The current API adapter records hashes in the database but does not submit a transaction: configure a signer, deploy the contract, and implement transaction receipt verification before enabling confirmed state.
+New complaint, status, assignment, reopen, merge and escalation events append a per-complaint record. The SHA-256 input contains the complaint ID, sequence number, previous hash, event type and serialized event payload. The authenticated verifier recomputes the chain and returns the first broken record ID. Legacy records without sequence numbers are identified separately. A fully rewritten or truncated unanchored database has no independent witness.
+
+The optional adapter uses the contract in `blockchain/contracts/JanSetuAudit.sol`. It sends a complaint-reference digest, event-type digest and event hash. Descriptions and citizen names stay in the database. For a local chain install the blockchain dependencies, run `npm run node`, then `npm run deploy:local` in a second shell. Set the RPC URL, deployed contract address and an authorized test signer's key on the backend. Install `backend/requirements-chain.txt` or build the API image with `INSTALL_CHAIN=true`. Signing is disabled for shared demo accounts.
+
+An administrator can submit a valid local event through `POST /api/blockchain/anchor/{record_id}`. A unique chain/signer/nonce reservation and the signed bytes are persisted before broadcast so a retry can resend the same transaction. `GET /api/blockchain/verify/{record_id}` reads the receipt, destination, emitted event fields and confirmation depth. Only a successful matching receipt qualifies for the on-chain label.
+
+The contract authorization test passed on Hardhat. On a disposable loopback network, `scripts/check_anchor.py` deployed the contract, authorized and funded a fresh signer, and submitted a complaint event through the API. The API reported `VERIFIED ON-CHAIN` after the second confirmation. A repeated request returned the same transaction hash and the contract contained one entry. [Verification](verification.md)

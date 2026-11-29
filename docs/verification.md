@@ -1,0 +1,56 @@
+# Verification record
+
+The first local checks ran on November 28, 2026. The application ran on Windows with SQLite, Uvicorn, Next.js 15.5.28 and a real Chrome browser. The API and frontend used loopback ports 18061 and 13061. The local Python environment used installed packages and available offline copies. The frontend used the existing npm installation. The subsequent Compose and PostgreSQL acceptance run and the November 29 rerun are recorded below.
+
+## Local results
+
+| Check | Command | Observed result |
+| --- | --- | --- |
+| SQLite upgrade on an empty file | `python -m alembic upgrade head` | Applied `e7bb66649cea`, `b48da7f03ce1`, `dd91afc8a238` |
+| SQLite schema drift | `python -m alembic check` | `No new upgrade operations detected.` |
+| SQLite API and service tests | `python -m pytest -q -p no:cacheprovider --disable-warnings` | `24 passed, 1 warning` |
+| Offline line tracing | Standard-library `trace.Trace` around pytest, including newly created worker threads | `1064 / 1872 = 56.8 %` of executable lines identified by Python trace under `backend/app`. The run passed 24 tests. This is a line-tracing measurement |
+| Backend lint and types | `ruff check backend/app backend/tests backend/migrations`; `mypy --python-executable backend/.venv/Scripts/python.exe --check-untyped-defs --ignore-missing-imports backend/app` | `All checks passed!`; `Success: no issues found in 26 source files` |
+| Administrator bootstrap, demo disabled | `python -m app.cli create-admin`, twice on a fresh disposable database | `Account created.` followed by `Account already exists.` |
+| Production empty-secret check | Import `app.main` with `ENV=production` and an empty `SECRET_KEY` | Startup exited 1 with `Production requires a privately generated SECRET_KEY of at least 32 characters` |
+| API client | `npm --prefix frontend test` | `tests 4`, `pass 4`, `fail 0` |
+| Frontend lint | `eslint --config qa/eslint.config.cjs frontend/app frontend/lib` | Exit 0 |
+| Browser tests | `playwright test --config qa/playwright.config.cjs` with `--repeat-each=3` against the local portal and API | Three distinct scenarios repeated three times: `9 passed (37.8s)`. Roles, report/assign/resolve/rate/reopen, language persistence, mobile navigation, keyboard focus and viewport overflow were exercised |
+| Production frontend | `npm run typecheck`; `npm run build` from `frontend` | TypeScript and the Next.js production build completed locally |
+| HTTP readiness | `curl --fail http://127.0.0.1:18061/ready` | `{"status":"ready"}` |
+| Local smoke | `bash scripts/smoke.sh http://127.0.0.1:18061` | `{"status":"ok","service":"jansetu-api"}`, `Login OK`, `Created and listed JS-FB7E828A941A` |
+| Process RSS | `python scripts/measure_rss.py 6244 http://127.0.0.1:18061` | Before inference **99.6 MiB**, after classifier **233.4 MiB**, after image analysis **237.4 MiB** |
+| Classifier baseline | `python ml/training/train_classifier.py` | scikit-learn 1.9.0, 81 training rows, 27 held out, accuracy 0.407. Three classes had zero recall |
+| Model consolidation | `rg --files -g '*.joblib'` | One artifact under `backend/ml/models` |
+| Configuration syntax | Parse both workflow YAML files, Compose and Render with `yaml.safe_load` | `YAML parsed: 4` |
+
+A separate migration exercise preserved an existing row in an unversioned legacy SQLite schema and advanced it to `dd91afc8a238`. A local scan of 134 candidate paths found zero matches for four high-confidence credential patterns. The full CI Gitleaks scan remains outstanding.
+
+The measurements above use a single local API process and synthetic data. OpenCV was unavailable for a comparable legacy-process measurement. The image endpoint now uses Pillow. Browser screenshots come from the running site. [Desktop](screenshots/desktop.png) · [Mobile](screenshots/mobile.png)
+
+## Release acceptance
+
+| Environment | Exercise | Observed result |
+| --- | --- | --- |
+| PostgreSQL, November 28 | Generate the initial revision on empty PostgreSQL 16.16, upgrade to head, run the PostGIS drift check and execute pytest with coverage | No new upgrade operations detected. 24 tests passed with 76% application coverage. |
+| Docker Compose, November 28 | Build both images, start the stack and run the smoke script and browser tests | Database, API and frontend came up. The smoke test created and listed `JS-FE71F3CDEC14`. All three browser tests passed in 12.2 seconds. |
+| Local source scan, November 28 | Gitleaks with redacted output | Reported `no leaks found`. Hosted CI has a separate scan. |
+| SQLite, November 29 | Migrate an empty database, check drift, run `python -m pytest -q -p no:cacheprovider --cov=app` | Applied all three revisions. No schema drift. 24 tests passed with 77% coverage and two upstream test-client deprecation warnings. |
+| Static checks, November 29 | Ruff, mypy with `--check-untyped-defs --ignore-missing-imports`, frontend ESLint and TypeScript | All passed after typing the complaint analytics projection. Mypy checked 26 application files. |
+| Frontend, November 29 | API client tests, Next.js production build and Playwright against the standalone server and a fresh demo API | Four client tests passed. The production build completed. All three browser scenarios passed in 8.2 seconds, including citizen filing, officer assignment and resolution, feedback and reopening. |
+| HTTP, November 29 | Readiness and `bash scripts/smoke.sh http://127.0.0.1:18072` | Readiness returned HTTP 200. Login succeeded and the script created and listed `JS-AECFAE291502`. |
+| Hardhat, November 29 | `npm test` in `blockchain`, then `python scripts/check_anchor.py --port 18572` against a disposable node | One contract test passed. On chain 31337, transaction `0xcb27b55a06ad578e48e2d2e6ad71eabaf1b7dcded8edc8f1e5834116206f8777` reached two confirmations. The API returned `VERIFIED ON-CHAIN` and retry kept the entry count at one. |
+
+The November 28 PostgreSQL and Compose results come from the preceding release run. The Docker executable used for that run was inaccessible in the November 29 workspace. The saved PostgreSQL coverage data also reported 76%.
+
+## Publication and hosting
+
+| Item | Current evidence | Next step |
+| --- | --- | --- |
+| GitHub publication and CI | The release is on a local feature branch. Remote inspection on November 29 showed `main` at `3ed203b`. The Git command could not connect to GitHub, and the connected GitHub app required approval for writes. | Push the prepared branch from a network-enabled checkout, open the PR, merge after checks pass and inspect the resulting main run. |
+| Cloud deployment | Cloud release ready, not deployed. The linked Vercel project returned HTTP 403 to deployment inspection. A hosted API URL is still needed. | Configure Koyeb, Neon and the Vercel API origin, then run the live complaint smoke test. |
+| Scheduled execution | The worker passed its fixed-time tests locally. Hosted execution is pending. | Configure the API URL and scheduler secret, dispatch the workflow, then inspect the first hourly run. |
+| Memory and evidence retention | Local single-process memory measurements are recorded above. Koyeb load and restart behavior remain unverified. | Measure under representative traffic on the intended instance. Configure persistent private storage before retaining real uploads. |
+| Optional PWA drafts and SMTP | Deferred in the original release scope. | Implement if required for a later release. |
+
+[Deployment steps](../DEPLOY_STEPS.md) · [Machine-learning measurements](ai-pipeline.md)

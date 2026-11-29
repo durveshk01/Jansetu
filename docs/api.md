@@ -1,19 +1,16 @@
 # API guide
 
-FastAPI publishes the full OpenAPI schema at `/openapi.json` and interactive docs at `/docs`.
+Use `/docs` or `/openapi.json` on the running FastAPI process for paths and request schemas. Authorization uses `Authorization: Bearer <token>`. Private resource listings use bounded limits and offsets. The local smoke script verifies health, authentication, complaint creation and list visibility. [Smoke script](../scripts/smoke.sh)
 
-| Group | Routes | Access |
-|---|---|---|
-| Health | `GET /health` | Public |
-| Auth | `POST /api/auth/register`, `/login`, `/logout`; `GET /me` | Public / bearer |
-| Complaints | `POST /api/complaints`; `GET /api/complaints`; `GET /api/complaints/{id}` | Citizen submission; ownership or department scope on reads |
-| Workflow | `POST /api/complaints/{id}/update-status`; `/reopen`; `/feedback`; `/attachments` | Role and owner checks |
-| AI | `/api/ai/classify-complaint`, `/detect-duplicates`, `/assistant`, `/translate`, `/analyze-image` | Local baseline; image analysis authenticated |
-| Admin | `GET /api/admin/dashboard`; `POST /api/admin/complaints/{id}/assign` | Authorized official roles |
-| Schemes | `GET /api/schemes`; `POST /api/schemes/check-eligibility` | Public demonstration data |
-| GIS | `/api/gis/complaints`, `/heatmap` | Authenticated, complaint-scope filtering |
-| Notifications | `GET /api/notifications`; `PATCH /api/notifications/{id}/read` | Own account |
-| Blockchain | `/api/blockchain/records/{complaint_id}`, `/verify/{record_id}` | Complaint-scope access |
-| Reports | `/api/reports/complaints`, `/export` | Manager / administrator |
+| Service | Entry points |
+| --- | --- |
+| Health and readiness | `GET /health`, `GET /ready`, `GET /api/config` |
+| Accounts | `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/citizens/profile` |
+| Complaints | `/api/complaints`, `/{id}`, `/{id}/update-status`, `/{id}/feedback`, `/{id}/reopen`, `/{id}/attachments` and `/{id}/attachments/{attachment_id}` |
+| Staff | `/api/admin/complaints/{id}/assign`, `/merge`, `/comments`, `/api/admin/officers`, `/api/departments` |
+| Dashboard and reports | `/api/citizens/dashboard`, `/api/admin/dashboard`, `/api/admin/analytics`, `/api/transparency`, `/api/reports/complaints`, `/api/reports/export` |
+| Other services | `/api/notifications`, `/api/notifications/{id}/read`, `/api/gis/complaints`, `/api/gis/heatmap`, `/api/schemes`, `/api/ai/assistant` |
+| Audit | `/api/audit/{id}/verify`, `/api/blockchain/records/{id}`, `/api/blockchain/anchor/{record_id}`, `/api/blockchain/verify/{record_id}` |
+| Scheduled work | `POST /api/admin/escalations` with the scheduler's bearer credential |
 
-The API currently uses schema creation at startup; Alembic migration scripts have not yet been generated. File downloads are intentionally not public. Upload metadata is private and the prototype does not expose a download endpoint.
+Citizen access is restricted to owned complaints. Department staff require an assigned department. Managers can assign officers in their department. An officer can claim a case for themselves. Invalid state changes return 409. Feedback is available after resolution or closure. Internal comments are staff-only.
