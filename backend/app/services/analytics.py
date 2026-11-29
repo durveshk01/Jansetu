@@ -1,27 +1,27 @@
 from collections import Counter
 from math import ceil, floor
 
+from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from ..models import Complaint
 from .workflow import utc
 
 
-def aggregate(db: Session, query) -> dict:
+def aggregate(db: Session, query: Select[tuple[Complaint]]) -> dict:
     total = resolved = met = eligible = 0
     times: list[float] = []
     trends: Counter[tuple[str, str]] = Counter()
     grids: Counter[tuple[int, int]] = Counter()
-    for created, finished, deadline, category, lat, lon in db.execute(
-        query.with_only_columns(
-            Complaint.created_at,
-            Complaint.resolved_at,
-            Complaint.deadline,
-            Complaint.category,
-            Complaint.latitude,
-            Complaint.longitude,
-        ).execution_options(yield_per=256)
-    ):
+    projection = query.with_only_columns(
+        Complaint.created_at,
+        Complaint.resolved_at,
+        Complaint.deadline,
+        Complaint.category,
+        Complaint.latitude,
+        Complaint.longitude,
+    ).execution_options(yield_per=256)
+    for created, finished, deadline, category, lat, lon in db.execute(projection):
         total += 1
         trends[(created.strftime("%Y-%m"), category)] += 1
         if finished:
