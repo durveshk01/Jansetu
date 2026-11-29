@@ -4,6 +4,6 @@ Passwords use bcrypt and inputs respect its byte limit. The API checks token exp
 
 The API adds a server-generated request ID, frame restrictions and content-type protection. Auth and upload endpoints have fixed-window limits per connected peer. Demo mode also limits writes, upload size and attachment count. Limits are process-local. Use a shared limiter and a trusted proxy configuration when scaling beyond one worker. Exact origins are configured through `CORS_ORIGINS`.
 
-Private attachments use generated filenames and ownership-checked downloads. Browser logout removes the local bearer token. Existing tokens remain valid until expiry. The project does not implement refresh-token rotation, password recovery, malware scanning or durable object storage. Keep real personal information out of the shared demonstration.
+Private attachments use scope-checked downloads. The hosted demo stores their bytes in PostgreSQL. Filesystem mode uses generated storage names. Browser logout removes the local bearer token. Existing tokens remain valid until expiry. Keep real personal information out of the shared demonstration.
 
-The CI definition includes a redacted Gitleaks scan. Its remote result remains unverified. [Verification](verification.md)
+GitHub Actions runs Gitleaks with redaction on pushes and pull requests. [Verification](verification.md)

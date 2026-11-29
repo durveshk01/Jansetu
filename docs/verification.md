@@ -24,7 +24,7 @@ The first local checks ran on November 28, 2026. The application ran on Windows 
 | Model consolidation | `rg --files -g '*.joblib'` | One artifact under `backend/ml/models` |
 | Configuration syntax | Parse both workflow YAML files, Compose and Render with `yaml.safe_load` | `YAML parsed: 4` |
 
-A separate migration exercise preserved an existing row in an unversioned legacy SQLite schema and advanced it to `dd91afc8a238`. A local scan of 134 candidate paths found zero matches for four high-confidence credential patterns. The full CI Gitleaks scan remains outstanding.
+A separate migration exercise preserved an existing row in an unversioned legacy SQLite schema and advanced it to `dd91afc8a238`. A local scan of 134 candidate paths found zero matches for four high-confidence credential patterns. The hosted CI scan subsequently passed.
 
 The measurements above use a single local API process and synthetic data. OpenCV was unavailable for a comparable legacy-process measurement. The image endpoint now uses Pillow. Browser screenshots come from the running site. [Desktop](screenshots/desktop.png) · [Mobile](screenshots/mobile.png)
 
@@ -43,14 +43,21 @@ The measurements above use a single local API process and synthetic data. OpenCV
 
 The November 28 PostgreSQL and Compose results come from the preceding release run. The Docker executable used for that run was inaccessible in the November 29 workspace. The saved PostgreSQL coverage data also reported 76%.
 
-## Publication and hosting
+## Hosted demonstration, November 29, 2026
 
-| Item | Current evidence | Next step |
-| --- | --- | --- |
-| GitHub publication and CI | The release is on a local feature branch. Remote inspection on November 29 showed `main` at `3ed203b`. The Git command could not connect to GitHub, and the connected GitHub app required approval for writes. | Push the prepared branch from a network-enabled checkout, open the PR, merge after checks pass and inspect the resulting main run. |
-| Cloud deployment | Cloud release ready, not deployed. The linked Vercel project returned HTTP 403 to deployment inspection. A hosted API URL is still needed. | Configure Koyeb, Neon and the Vercel API origin, then run the live complaint smoke test. |
-| Scheduled execution | The worker passed its fixed-time tests locally. Hosted execution is pending. | Configure the API URL and scheduler secret, dispatch the workflow, then inspect the first hourly run. |
-| Memory and evidence retention | Local single-process memory measurements are recorded above. Koyeb load and restart behavior remain unverified. | Measure under representative traffic on the intended instance. Configure persistent private storage before retaining real uploads. |
-| Optional PWA drafts and SMTP | Deferred in the original release scope. | Implement if required for a later release. |
+The initial release merged in [PR #1](https://github.com/durveshk01/Jansetu/pull/1). Its [main CI run](https://github.com/durveshk01/Jansetu/actions/runs/46258198274) passed all six jobs. The hosted attachment change and its tests are in [PR #2](https://github.com/durveshk01/Jansetu/pull/2).
 
-[Deployment steps](../DEPLOY_STEPS.md) · [Machine-learning measurements](ai-pipeline.md)
+| Check | Observed result |
+| --- | --- |
+| Hosting | The Next.js portal and FastAPI service are separate Vercel Hobby projects. The dedicated Neon project showed Free plan. |
+| Schema | All four Alembic revisions applied to Neon. `alembic check` returned `No new upgrade operations detected.` |
+| API smoke | `GET /health` and `GET /ready` returned HTTP 200. The smoke script logged in as the fictional citizen and created and listed `JS-E0D202675335`. |
+| Browser acceptance | All three Playwright scenarios passed against the public portal in 34.3 seconds. These included citizen filing, officer assignment and resolution, citizen feedback and reopening, language persistence, and mobile keyboard navigation. |
+| Private evidence | The test uploaded an 80-byte PNG. The authorized download matched the original bytes, a different citizen received HTTP 404, and the binary column in Neon held 80 bytes. |
+| Classifier | A hosted request about a leaking water pipe returned the Water supply category with confidence 0.164. |
+| Escalation | A manual dispatch of the hourly workflow processed 21 fictional overdue complaints. [Workflow run](https://github.com/durveshk01/Jansetu/actions/runs/46259690470) |
+| Regression tests | The SQLite suite passed 25 tests with 77% coverage after adding the second attachment mode. Both database jobs, both frontend jobs (build and integration), the contract check and Gitleaks passed on the hosting PR. [PR CI](https://github.com/durveshk01/Jansetu/actions/runs/46259206414) |
+
+The published memory figures are single-process local measurements. Production load capacity has not been benchmarked. EVM anchoring was exercised on a local Hardhat network. The public installation uses the database audit chain. Offline drafts and SMTP remain optional future features.
+
+[Portal](https://jansetu-bay.vercel.app) | [API readiness](https://jansetu-api.vercel.app/ready) | [Deployment steps](../DEPLOY_STEPS.md) | [Machine-learning measurements](ai-pipeline.md)

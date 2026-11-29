@@ -1,61 +1,54 @@
-# Publish a JanSetu demonstration
+# Deploy the JanSetu demo
 
-**Cloud release ready, not deployed.** Local acceptance covered PostgreSQL migrations, Docker Compose, the browser workflow and a confirmed Hardhat receipt. The public release still needs a successful GitHub Actions run and a live smoke test. [Verification](docs/verification.md)
+The live demo uses **Vercel Hobby** for both applications and **Neon Free** for PostgreSQL. The deployments were published from clean Git archives with the Vercel CLI. The steps below also work for a new installation using the dashboards. [Live portal](https://jansetu-bay.vercel.app) | [API readiness](https://jansetu-api.vercel.app/ready) | [Verification](docs/verification.md)
 
-## 1. Verify the release in a writable checkout
+## 1. Prepare the database
 
-1. Use the prepared `feature/production-ready` checkout. Confirm the release commits with `git log --oneline` and the destination with `git remote get-url origin`.
-2. Run `docker compose up --build`. In a separate shell set the fictional test citizen's `SMOKE_EMAIL` and `SMOKE_PASSWORD`, then run `bash scripts/smoke.sh http://localhost:8000`.
-3. To repeat database acceptance, use a **fresh disposable PostgreSQL database**. From `backend`, set `DATABASE_URL`, run `alembic upgrade head` and `alembic check`, set `TEST_DATABASE_URL` to the same database and run `python -m pytest --cov=app`.
-4. Push with `git push -u origin feature/production-ready`. Open a pull request against `main`, wait for the backend, frontend, integration, contract and secrets jobs, and merge after they pass. Check the Actions run on the resulting main commit.
+1. In Neon Console, choose **New project**, select **Free**, name the project and enable PostgreSQL. The deployed JanSetu database is in AWS US East 2.
+2. Open **Connect** and turn connection pooling off. Set the direct connection string, including its TLS parameters, as `DATABASE_URL` in a local administrative shell.
+3. From a checkout of the release, open `backend`, install `requirements.txt`, then run the following before deploying the API. Repeat the migration and drift checks on later schema releases.
 
-## 2. Create the Neon database
+```sh
+python -m alembic upgrade head
+python -m alembic check
+```
 
-1. In Neon Console select **New project**, choose **Free**, select a nearby region and create the project.
-2. In the project overview select **Connect**. Choose the application database and owner role, turn connection pooling off for the initial migration and copy the PostgreSQL connection string including its TLS parameters.
-3. Store the URL in the hosting secret named `DATABASE_URL`. Use a separate project or branch for the disposable migration and CI checks.
+4. For this fictional demo, set `ENV=demo` and `DEMO_MODE=true` and run `python -c "from app.seed import seed; seed()"`. In the Neon connection dialog, turn pooling on and copy the pooled URL for the API. Keep both connection strings in private settings.
 
-The official Free page listed 100 CU-hours per project per month and 1 GB storage per project when checked on November 28, 2026. [Neon pricing](https://neon.com/pricing) · [Connection guide](https://neon.com/docs/connect/connect-from-any-app)
+The free project reported 1 GB storage and scale-to-zero when idle. Check the current allowance before creating another installation. [Neon pricing](https://neon.com/pricing)
 
-## 3. Deploy the API on Koyeb
+## 2. Deploy the FastAPI service
 
-1. In the Koyeb control panel create a **Web Service**, select **GitHub**, authorize the repository and choose `durveshk01/Jansetu` and the verified release branch or commit.
-2. Select the **Dockerfile** builder. Use the repository root as the build context and `backend/Dockerfile` as the Dockerfile path. Keep the image's default command. It runs migrations before starting Uvicorn.
-3. Select the **Free** instance. Expose port **8000** over HTTP, route `/` to it, and set the HTTP health check path to `/ready`.
-4. Add these environment variables before clicking **Deploy**.
+In Vercel, use a Hobby team and choose **Add New > Project**. Import the repository, select `backend` as **Root Directory** and choose **FastAPI**. For a CLI upload of the contents of `backend` alone, use `.` as the project root instead. The entrypoint is `app/main.py`. The committed Vercel configuration includes the classifier artifact.
 
-| Setting | Public fictional demo | Private production installation |
-| --- | --- | --- |
-| `ENV` | `demo` | `production` |
-| `DEMO_MODE` | `true` | `false` |
-| `DATABASE_URL` | Dedicated demo Neon URL | Separate production database |
-| `SECRET_KEY` | Random secret | Separate random secret, at least 32 characters |
-| `CORS_ORIGINS` | Exact Vercel origin when assigned | Exact approved frontend origins |
-| `PORT` | `8000` | `8000` or platform port |
-| `UPLOAD_DIR` | `/tmp/jansetu-uploads`, ephemeral | Persistent private filesystem |
-| `ESCALATION_TOKEN` | Random scheduler secret if enabling cron | Separate scheduler secret |
+Set these **Production** environment variables before deploying.
 
-Generate each secret locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and store it in the appropriate secret field. All optional variables are listed in the README. For production, use the service console or a secured administrative workstation pointed at the same migrated database to run `python -m app.cli create-admin`. Shared demo accounts are unsuitable for real reports.
+| Variable | Demo value |
+| --- | --- |
+| `ENV`, `DEMO_MODE` | `demo`, `true` |
+| `DATABASE_URL` | Pooled Neon URL as a secret |
+| `SECRET_KEY` | Private random signing key as a secret |
+| `ESCALATION_TOKEN` | A separate random secret, also used by the GitHub workflow |
+| `ATTACHMENT_STORAGE` | `database` to retain evidence across function restarts |
+| `CORS_ORIGINS` | Exact HTTPS frontend origin, currently `https://jansetu-bay.vercel.app` |
 
-5. Read the deployment logs. Copy the assigned HTTPS origin. Run `curl -fsS "$API_BASE_URL/health"` and `curl -fsS "$API_BASE_URL/ready"`. A startup failure or failed readiness check needs investigation before configuring the frontend.
+Generate independent random keys, for example with Python's `secrets.token_urlsafe(48)`. Store values in provider secret fields. For a private installation, use a separate database, `ENV=production`, `DEMO_MODE=false` and the administrator bootstrap CLI documented in the README.
 
-Koyeb's official instance reference listed one free web instance per organization, 512 MB RAM, 0.1 vCPU, 2 GB SSD and scale-to-zero after one idle hour. The free filesystem is unsuitable for durable evidence retention. Account eligibility and this deployment have not been verified. [Koyeb instances](https://www.koyeb.com/docs/reference/instances)
+Click **Deploy**, copy the stable production origin and verify both `/health` and `/ready`. The deployed API origin is `https://jansetu-api.vercel.app`. [Vercel FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) | [Vercel Hobby](https://vercel.com/docs/plans/hobby)
 
-## 4. Deploy the frontend on Vercel
+## 3. Deploy the portal
 
-1. Choose **Add New → Project → Import Git Repository** and select this repository.
-2. Select the **Next.js** framework and edit **Root Directory** to `frontend`.
-3. Add `NEXT_PUBLIC_API_URL` with the Koyeb HTTPS origin. Set separate preview values if previews use a different API. Deploy.
-4. Copy the production frontend origin. Update Koyeb's `CORS_ORIGINS` to this exact origin and redeploy the backend. Add individual preview origins as needed. A change to `NEXT_PUBLIC_API_URL` requires a new frontend build.
-5. Open the portal and complete the citizen → officer → citizen workflow. Check the browser network panel and the API request IDs on failures.
+1. Create or open the JanSetu frontend project in the same Hobby team. Select the **Next.js** preset and `frontend` as the root relative to the Git repository.
+2. Add `NEXT_PUBLIC_API_URL` to Production with the stable API origin. Deploy after setting it, since Next.js embeds the value at build time.
+3. If the assigned production hostname differs from the configured frontend origin, update the API's `CORS_ORIGINS` and redeploy the API.
+4. Sign in using the fictional credentials shown by the demo and submit a test complaint. To repeat the hosted browser scenarios, set `WEB_URL` to the frontend origin and run `npm run test:e2e` in `qa` with Playwright Chromium installed.
 
-The official Hobby page listed a free tier, 100 deployments per day and 50 domains per project when checked. Confirm the plan fits the intended use. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Fair-use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
+## 4. Enable escalation and repeat the smoke test
 
-## 5. Enable escalation and verify the live demo
+1. In GitHub, open **Settings > Secrets and variables > Actions**. Set the repository variable `API_BASE_URL` to the stable API origin and the repository secret `ESCALATION_TOKEN` to the same value configured on the API.
+2. Open **Actions > Escalate overdue complaints > Run workflow** on `main`. Inspect the response count. The cron expression requests a run at minute 17 of each UTC hour. GitHub controls actual dispatch time.
+3. Set `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a fictional test citizen. From the repository root run `bash scripts/smoke.sh "$API_BASE_URL"`. It signs in, creates a complaint and checks that the citizen can find it.
 
-1. In GitHub open **Settings → Secrets and variables → Actions**. Add the repository variable `API_BASE_URL` and the repository secret `ESCALATION_TOKEN` matching the API.
-2. Under **Actions → Escalate overdue complaints**, run the workflow manually and inspect its response. The scheduled job processes up to 100 due records each hour.
-3. Set `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a test citizen. Run `bash scripts/smoke.sh "$API_BASE_URL"`. Retain the status responses and tracking ID without exposing the bearer token.
-4. Record the public frontend/API URLs and the successful main-branch Actions run only after these checks succeed.
+## Docker hosts
 
-The repository includes an alternative Render blueprint. The Koyeb instructions above are the checked pricing target. A Render deployment and its current plan eligibility are not verified.
+The API image remains available for Koyeb or Render. Use the repository root as build context, `backend/Dockerfile` as the Dockerfile and `/ready` for health checks. The default container command runs migrations before Uvicorn and honors `PORT`. Use private persistent storage for filesystem uploads or select the database attachment mode. Koyeb onboarding did not offer service creation during this release. The live installation uses the existing Vercel Hobby team. [Render free instances](https://render.com/docs/free) | [Koyeb instances](https://www.koyeb.com/docs/reference/instances)
