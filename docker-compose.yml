@@ -5,7 +5,7 @@ services:
       POSTGRES_DB: jansetu
       POSTGRES_USER: jansetu
       POSTGRES_PASSWORD: local-development-only
-    ports: ["5432:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U jansetu -d jansetu"]
       interval: 5s
@@ -16,25 +16,36 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://jansetu:local-development-only@db:5432/jansetu
-      SECRET_KEY: ${SECRET_KEY:-local-demo-replace-before-deploy}
-      CORS_ORIGINS: http://localhost:3000
+      ENV: demo
+      DEMO_MODE: "true"
+      DATABASE_URL: postgresql://jansetu:local-development-only@db:5432/jansetu
+      SECRET_KEY: ${SECRET_KEY:-}
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
       UPLOAD_DIR: /data/private_uploads
     volumes: ["uploads:/data"]
     depends_on:
       db: {condition: service_healthy}
-    ports: ["8000:8000"]
+    ports: ["${API_PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
   frontend:
-    build: ./frontend
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-    depends_on: [api]
-    ports: ["3000:3000"]
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-8000}
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["${WEB_PORT:-3000}:3000"]
   chain:
+    profiles: ["chain"]
     image: node:20-alpine
     working_dir: /chain
     volumes: ["./blockchain:/chain"]
     command: sh -c "npm install && npx hardhat node --hostname 0.0.0.0"
     ports: ["8545:8545"]
 volumes:
+  db-data:
   uploads:

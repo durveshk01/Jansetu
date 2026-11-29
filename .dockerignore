@@ -1,0 +1,9 @@
+.git
+**/.env*
+**/.venv
+**/*.db
+**/.next
+**/node_modules
+**/private_uploads
+**/test-results
+artifacts

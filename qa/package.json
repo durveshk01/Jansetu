@@ -1,0 +1,14 @@
+{
+  "name": "jansetu-verification",
+  "private": true,
+  "scripts": {
+    "test:e2e": "playwright test",
+    "lint": "cd .. && eslint --config qa/eslint.config.cjs frontend/app frontend/lib"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "eslint": "10.14.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.1"
+  }
+}
