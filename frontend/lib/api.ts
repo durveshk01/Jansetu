@@ -22,6 +22,13 @@ export type User = {
   name: string;
   email: string;
   role: Role;
+  phone: string;
+  city: string;
+  state: string;
+  language: "en" | "hi" | "mr";
+  email_updates: boolean;
+  email_verified: boolean;
+  email_enabled: boolean;
   department_id?: string | null;
 };
 export type Session = { access_token: string; user: User };
@@ -41,6 +48,21 @@ export type Complaint = {
   overdue: boolean;
   escalated: boolean;
   location_text: string;
+  district: string;
+  locality: string;
+  created_at: string;
+  sla_paused: boolean;
+  next_statuses?: string[];
+  recommendation?: {
+    source: string;
+    model_version: string;
+    category: string;
+    priority: string;
+    subcategory: string | null;
+    summary: string;
+    classification_reason: string;
+    confidence?: number | null;
+  } | null;
   timeline_has_older?: boolean;
   timeline?: { status: string; note: string; created_at: string }[];
   feedback?: { rating: number; comment: string } | null;

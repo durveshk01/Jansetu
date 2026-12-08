@@ -9,7 +9,7 @@ import { usePortal } from "./PortalContext";
 import { Field, Shell } from "./PortalUI";
 
 export default function Account({ register = false }: { register?: boolean }) {
-  const { signIn, t } = usePortal();
+  const { signIn, t, language } = usePortal();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -78,7 +78,7 @@ export default function Account({ register = false }: { register?: boolean }) {
             </div>
             <label className="field">
               <Tr>Preferred language</Tr>
-              <select name="language">
+              <select name="language" defaultValue={language}>
                 <option value="en">English</option>
                 <option value="hi">हिन्दी</option>
                 <option value="mr">मराठी</option>
@@ -98,6 +98,14 @@ export default function Account({ register = false }: { register?: boolean }) {
           {busy ? "…" : title}
         </button>
         <p className="account-switch">
+          {!register && (
+            <>
+              <Link href="/account-action">
+                {t("Forgot password?", "पासवर्ड भूल गए?", "संकेतशब्द विसरलात?")}
+              </Link>
+              <br />
+            </>
+          )}
           <Link href={register ? "/login" : "/register"}>
             <Tr>
               {register
