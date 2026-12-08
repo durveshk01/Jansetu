@@ -5,6 +5,7 @@
     "test:e2e": "playwright test",
     "lint": "cd .. && eslint --config qa/eslint.config.cjs frontend/app frontend/lib"
   },
+  "overrides": {"cross-spawn": "8.0.0"},
   "devDependencies": {
     "@playwright/test": "1.65.0",
     "eslint": "10.14.0",

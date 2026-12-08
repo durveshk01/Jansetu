@@ -12,6 +12,15 @@ os.environ["DATABASE_URL"] = os.environ.get(
 os.environ.update(ENV="test", DEMO_MODE="true", UPLOAD_DIR=_test_dir.name)
 
 
+@pytest.fixture(autouse=True)
+def independent_rate_windows():
+    from app.main import windows
+
+    windows.clear()
+    yield
+    windows.clear()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
     from alembic import command

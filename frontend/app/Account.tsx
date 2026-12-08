@@ -9,7 +9,7 @@ import { usePortal } from "./PortalContext";
 import { Field, Shell } from "./PortalUI";
 
 export default function Account({ register = false }: { register?: boolean }) {
-  const { signIn, t } = usePortal();
+  const { signIn, t, language, pending } = usePortal();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export default function Account({ register = false }: { register?: boolean }) {
   }
   return (
     <Shell account title={title}>
-      <form className="card form" onSubmit={submit}>
+      <form className="card form" method="post" onSubmit={submit}>
         {error && (
           <p className="notice error-notice" role="alert">
             {error}
@@ -78,7 +78,7 @@ export default function Account({ register = false }: { register?: boolean }) {
             </div>
             <label className="field">
               <Tr>Preferred language</Tr>
-              <select name="language">
+              <select name="language" defaultValue={language}>
                 <option value="en">English</option>
                 <option value="hi">हिन्दी</option>
                 <option value="mr">मराठी</option>
@@ -94,10 +94,18 @@ export default function Account({ register = false }: { register?: boolean }) {
           minLength={register ? 10 : 1}
           required
         />
-        <button className="btn" disabled={busy}>
+        <button className="btn" disabled={busy || pending}>
           {busy ? "…" : title}
         </button>
         <p className="account-switch">
+          {!register && (
+            <>
+              <Link href="/account-action">
+                {t("Forgot password?", "पासवर्ड भूल गए?", "संकेतशब्द विसरलात?")}
+              </Link>
+              <br />
+            </>
+          )}
           <Link href={register ? "/login" : "/register"}>
             <Tr>
               {register

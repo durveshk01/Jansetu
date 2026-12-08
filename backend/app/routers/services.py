@@ -51,6 +51,14 @@ def schemes(
 
 @router.post("/api/schemes/check-eligibility")
 def eligibility(data: dict):
+    from ..settings import settings
+
+    if not settings().demo_enabled:
+        return {
+            "possible_match": False,
+            "matches": [],
+            "disclaimer": "No verified scheme eligibility rules are configured.",
+        }
     return {
         "possible_match": bool(data.get("occupation") or data.get("student")),
         "disclaimer": "Demonstration rule only. This does not establish entitlement; verify directly with the responsible authority.",

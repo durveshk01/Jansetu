@@ -10,6 +10,8 @@ import { Shell, Status, useResource } from "./PortalUI";
 
 const statuses = [
   "SUBMITTED",
+  "RECEIVED",
+  "AWAITING INFORMATION",
   "UNDER REVIEW",
   "VERIFIED",
   "ASSIGNED",
@@ -114,6 +116,14 @@ export function Queue({ dashboard = false }: { dashboard?: boolean }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          <Tr>District</Tr>
+          <input name="district" maxLength={100} />
+        </label>
+        <label className="field">
+          <Tr>Locality</Tr>
+          <input name="locality" maxLength={100} />
         </label>
         <button className="btn">
           <Tr>Apply filters</Tr>

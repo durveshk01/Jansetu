@@ -74,27 +74,109 @@ HIGH = [
 
 
 def tokens(s):
-    return set(re.findall(r"\w+", s.lower()))
+    return {word.strip(".,!?।") for word in s.casefold().split() if word.strip(".,!?।")}
+
+
+LOCAL_TERMS = {
+    "Roads and potholes": ["potholes", "खड्डा", "खड्डे", "गड्ढा", "गड्ढे", "सड़क", "रस्ता"],
+    "Garbage and sanitation": ["litter", "कचरा", "कूड़ा", "सफाई"],
+    "Water supply": ["पाणी", "पानी", "पाइप", "नळ", "जलापूर्ति"],
+    "Drainage": ["sewage", "manhole", "नाली", "नाला", "गटार", "सांडपाणी"],
+    "Electricity and streetlights": [
+        "streetlights",
+        "वीज",
+        "बिजली",
+        "दिवाबत्ती",
+        "स्ट्रीटलाइट",
+    ],
+    "Traffic": ["यातायात", "वाहतूक", "सिग्नल"],
+    "Pollution": ["धुआँ", "धूर", "प्रदूषण"],
+    "Public infrastructure": ["उद्यान", "पुल", "पूल", "फुटपाथ"],
+}
+SUBCATEGORIES = {
+    "Roads and potholes": {"Pothole": ["pothole", "potholes", "खड्डा", "गड्ढा"]},
+    "Drainage": {"Manhole": ["manhole"], "Blocked drain": ["blocked drain", "गटार"]},
+    "Electricity and streetlights": {
+        "Street lighting": ["streetlight", "streetlights", "स्ट्रीटलाइट"]
+    },
+    "Water supply": {
+        "Leak": ["leak", "leaking", "गळती", "रिसाव"],
+        "Interruption": ["no water"],
+    },
+    "Garbage and sanitation": {"Collection": ["collection", "pickup", "सफाई"]},
+    "Traffic": {"Signal": ["signal", "सिग्नल"]},
+    "Pollution": {"Air quality": ["smoke", "धूर", "धुआँ"]},
+    "Public infrastructure": {"Footpath": ["footpath", "फुटपाथ"]},
+}
+TRIAGE_VERSION = "local-triage-v2"
+
+
+def mentions(text, term):
+    return (
+        re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text, re.IGNORECASE)
+        is not None
+    )
 
 
 def classify(text, category=None):
+    score = None
+    selected = "Other civic problems"
+    source = "manual_review"
+    reason = "No clear routing evidence. Department review requested."
     if category in CATEGORIES:
-        return {
-            "category": category,
-            "confidence": None,
-            "department": DEPARTMENTS[category],
-            "reason": "Citizen-selected category; official review required.",
-        }
-    model = load_model()
-    probs = model.predict_proba([text])[0]
-    best = (
-        str(model.classes_[probs.argmax()]) if text.strip() else "Other civic problems"
+        selected, source, reason = (
+            category,
+            "citizen",
+            "Category selected by the citizen.",
+        )
+    else:
+        try:
+            model = load_model()
+            probabilities = model.predict_proba([text])[0]
+            best = probabilities.argmax()
+            score = round(float(probabilities[best]), 4)
+            if score >= 0.65:
+                selected, source, reason = (
+                    str(model.classes_[best]),
+                    "model",
+                    "Synthetic English classifier suggestion.",
+                )
+        except (OSError, ValueError, RuntimeError, ImportError):
+            pass
+        if source == "manual_review":
+            matches = {
+                label: sum(mentions(text, term) for term in terms + LOCAL_TERMS[label])
+                for label, terms in CATEGORIES.items()
+            }
+            highest = max(matches.values())
+            winners = [label for label, count in matches.items() if count == highest]
+            if highest and len(winners) == 1:
+                selected, source, reason = (
+                    winners[0],
+                    "keyword",
+                    "Matched wording to the local routing vocabulary.",
+                )
+    subcategory = next(
+        (
+            name
+            for name, terms in SUBCATEGORIES.get(selected, {}).items()
+            if any(mentions(text, term) for term in terms)
+        ),
+        None,
     )
+    first_sentence = re.split(r"(?<=[.!?।])\s+|\n", text.strip(), maxsplit=1)[0]
     return {
-        "category": best,
-        "confidence": round(float(max(probs)), 3),
-        "department": DEPARTMENTS.get(best, "Public Works"),
-        "reason": "Synthetic English TF-IDF baseline; official review required.",
+        "category": selected,
+        "department": DEPARTMENTS.get(selected, "Public Works"),
+        "source": source,
+        "model_version": TRIAGE_VERSION,
+        "requires_review": True,
+        "confidence": score if source == "model" else None,
+        "model_top_score": score,
+        "subcategory": subcategory,
+        "summary": first_sentence[:300],
+        "summary_method": "original text excerpt",
+        "reason": reason,
     }
 
 
@@ -102,9 +184,9 @@ def priority(text, category, affected=1, duplicates=0):
     t = text.lower()
     level = (
         "Critical"
-        if any(x in t for x in CRITICAL)
+        if any(mentions(t, x) for x in [*CRITICAL, "आग", "जखमी", "घायल"])
         else "High"
-        if any(x in t for x in HIGH) or affected >= 50
+        if any(mentions(t, x) for x in [*HIGH, "धोकादायक", "खतरनाक"]) or affected >= 50
         else "Medium"
         if category != "Other civic problems"
         else "Low"
@@ -112,6 +194,7 @@ def priority(text, category, affected=1, duplicates=0):
     hours = {"Critical": 4, "High": 24, "Medium": 72, "Low": 168}[level]
     return {
         "priority": level,
+        "urgent": level in {"High", "Critical"},
         "sla_hours": hours,
         "reason": f"{level} suggestion based on safety keywords, category and reported impact ({affected} people); this is not an emergency assessment.",
     }
@@ -120,6 +203,17 @@ def priority(text, category, affected=1, duplicates=0):
 def similarity(a, b):
     x, y = tokens(a), tokens(b)
     return len(x & y) / math.sqrt(max(1, len(x) * len(y)))
+
+
+def distance_km(lat, lon, other_lat, other_lon):
+    dlat, dlon = math.radians(other_lat - lat), math.radians(other_lon - lon)
+    arc = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat))
+        * math.cos(math.radians(other_lat))
+        * math.sin(dlon / 2) ** 2
+    )
+    return 12742 * math.asin(math.sqrt(min(1, arc)))
 
 
 def detect_duplicates(text, category, lat, lon, items):
@@ -134,8 +228,8 @@ def detect_duplicates(text, category, lat, lon, items):
             and c.latitude is not None
             and c.longitude is not None
         ):
-            d = math.sqrt((lat - c.latitude) ** 2 + (lon - c.longitude) ** 2)
-            score = min(1, score + (0.3 if d < 0.003 else 0))
+            km = distance_km(lat, lon, c.latitude, c.longitude)
+            score = min(1, score + (0.3 if km < 0.35 else 0))
         if score >= 0.27:
             out.append(
                 {

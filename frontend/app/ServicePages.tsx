@@ -47,7 +47,9 @@ export function Schemes() {
       </div>
       {result.data?.length === 0 && (
         <p>
-          <Tr>No schemes available.</Tr>
+          <a className="text-link" href="https://www.myscheme.gov.in/">
+            <Tr>Find schemes on myScheme</Tr>
+          </a>
         </p>
       )}
     </Shell>
@@ -116,6 +118,7 @@ function Inbox() {
       read: boolean;
       title: string;
       created_at: string;
+      email_status: string;
     }[]
   >(`/api/notifications?limit=20&offset=${offset}`);
   return (
@@ -132,9 +135,16 @@ function Inbox() {
             className={`card notification ${n.read ? "is-read" : ""}`}
             key={n.id}
           >
-            <h2>{n.title}</h2>
+            <h2>
+              <Tr>{n.title}</Tr>
+            </h2>
             <p>{n.message}</p>
             <small>{new Date(n.created_at).toLocaleString()}</small>
+            {n.email_status !== "disabled" && (
+              <p>
+                <Tr>Email status</Tr> · <Tr>{n.email_status}</Tr>
+              </p>
+            )}
             {!n.read && (
               <button
                 className="btn secondary"

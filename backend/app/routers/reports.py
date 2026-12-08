@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Complaint, User
 from ..security import get_db, roles
-from ..services.workflow import scoped
+from ..services.workflow import reporting_cases, scoped
 
 router = APIRouter()
 
@@ -74,7 +74,7 @@ def export(
 def transparency(db: Session = Depends(get_db)):
     from ..services.analytics import aggregate
 
-    return aggregate(db, select(Complaint))
+    return aggregate(db, reporting_cases(), public=True)
 
 
 @router.get("/api/admin/analytics")

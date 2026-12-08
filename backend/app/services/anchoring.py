@@ -75,7 +75,7 @@ def fields(row: AuditRecord) -> tuple[bytes, bytes, bytes]:
     )
 
 
-def confirmed(row: AuditRecord) -> bool:
+def confirmed(row: AuditRecord, submission: AnchorSubmission | None = None) -> bool:
     cfg = config()
     if not cfg or not row.tx_hash:
         return False
@@ -92,9 +92,15 @@ def confirmed(row: AuditRecord) -> bool:
         or w3.eth.block_number - receipt["blockNumber"] + 1 < cfg.confirmations
     ):
         return False
+    if submission and (
+        str(w3.eth.chain_id) != submission.chain_id
+        or receipt.get("from") != submission.signer
+    ):
+        return False
     expected = fields(row)
     return any(
         event["address"] == contract.address
+        and (not submission or event["args"].get("actor") == submission.signer)
         and tuple(
             bytes(event["args"][key])
             for key in ("complaintRef", "eventType", "eventHash")

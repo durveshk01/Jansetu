@@ -4,9 +4,11 @@ on:
   schedule:
     - cron: '17 * * * *'
 permissions: {}
+concurrency:
+  group: jansetu-scheduled-escalation
+  cancel-in-progress: false
 jobs:
   escalate:
-    if: ${{ vars.API_BASE_URL != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Escalate a batch
@@ -14,5 +16,14 @@ jobs:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
           ESCALATION_TOKEN: ${{ secrets.ESCALATION_TOKEN }}
         run: |
+          set -euo pipefail
           test -n "$ESCALATION_TOKEN"
-          curl --fail-with-body --max-time 90 -X POST -H "Authorization: Bearer $ESCALATION_TOKEN" "${API_BASE_URL%/}/api/admin/escalations"
+          [[ "$API_BASE_URL" == https://* ]]
+          for batch in {1..10}; do
+            result=$(curl --silent --show-error --fail --max-time 90 --retry 2 --retry-all-errors -X POST \
+              -H "Authorization: Bearer $ESCALATION_TOKEN" "${API_BASE_URL%/}/api/admin/escalations")
+            count=$(jq -er '.escalated | select(type == "number")' <<<"$result")
+            echo "Batch $batch processed $count overdue complaints"
+            ((count < 100)) && break
+          done
+          exit 0

@@ -18,7 +18,8 @@ type Portal = {
   language: Language;
   setLanguage: (language: Language) => void;
   signIn: (session: Session) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
+  updateAccount: (user: User) => void;
   t: (...words: Words) => string;
 };
 const Context = createContext<Portal | null>(null);
@@ -51,6 +52,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("jansetu_token");
       setUser(null);
     }
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === "jansetu_token") window.location.reload();
+    };
+    window.addEventListener("storage", storageChanged);
     window.addEventListener("jansetu:expired", clear);
     const originalToken = localStorage.getItem("jansetu_token");
     if (originalToken) {
@@ -60,8 +65,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           if (
             !controller.signal.aborted &&
             localStorage.getItem("jansetu_token") === originalToken
-          )
+          ) {
             setUser(value);
+            applyLanguage(value.language);
+          }
         })
         .catch((error: unknown) => {
           if (
@@ -79,30 +86,70 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
     return () => {
       controller.abort();
+      window.removeEventListener("storage", storageChanged);
       window.removeEventListener("jansetu:expired", clear);
     };
   }, [retry]);
 
-  function setLanguage(value: Language) {
+  function applyLanguage(value: Language) {
+    if (!["en", "hi", "mr"].includes(value)) return;
     saveLanguage(value);
     localStorage.setItem("jansetu_language", value);
     document.documentElement.lang = value;
   }
+  function updateAccount(value: User) {
+    setUser(value);
+    applyLanguage(value.language);
+  }
+  function setLanguage(value: Language) {
+    applyLanguage(value);
+    if (user) {
+      request("/api/citizens/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ language: value }),
+      }).catch(() =>
+        setFailure(
+          "Language saved on this device. Account preference could not be updated.",
+        ),
+      );
+    }
+  }
   function signIn(session: Session) {
     localStorage.setItem("jansetu_token", session.access_token);
     setFailure("");
-    setUser(session.user);
+    updateAccount(session.user);
   }
-  function logout() {
-    localStorage.removeItem("jansetu_token");
-    setUser(null);
-    setFailure("");
+  async function logout() {
+    const token = localStorage.getItem("jansetu_token");
+    try {
+      await request("/api/auth/logout", { method: "POST" });
+      setFailure("");
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401))
+        setFailure(
+          "Signed out on this device. The server could not confirm session revocation.",
+        );
+    } finally {
+      if (localStorage.getItem("jansetu_token") === token) {
+        localStorage.removeItem("jansetu_token");
+        setUser(null);
+      }
+    }
   }
   const t = (...words: Words) =>
     words[language === "en" ? 0 : language === "hi" ? 1 : 2];
   return (
     <Context.Provider
-      value={{ user, pending, language, setLanguage, signIn, logout, t }}
+      value={{
+        user,
+        pending,
+        language,
+        setLanguage,
+        signIn,
+        logout,
+        updateAccount,
+        t,
+      }}
     >
       {demo.demo && (
         <aside className="demo-banner">

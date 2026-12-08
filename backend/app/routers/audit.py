@@ -55,7 +55,7 @@ def verify_record(
         raise HTTPException(404, "Record not found")
     get_case(db, user, row.complaint_id)
     try:
-        on_chain = anchoring.confirmed(row)
+        on_chain = anchoring.confirmed(row, db.get(AnchorSubmission, rid))
     except Exception as exc:
         raise HTTPException(503, "Could not read the chain receipt") from exc
     return {
@@ -78,6 +78,7 @@ def anchor(
     row = db.scalar(select(AuditRecord).where(AuditRecord.id == rid).with_for_update())
     if not row:
         raise HTTPException(404, "Record not found")
+    get_case(db, user, row.complaint_id)
     if not verify_chain(db, row.complaint_id)["valid"]:
         raise HTTPException(409, "A complete local chain is required")
     submission = db.get(AnchorSubmission, rid)

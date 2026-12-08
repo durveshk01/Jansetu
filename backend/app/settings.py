@@ -1,6 +1,8 @@
+import os
 import secrets
+from datetime import date
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,7 +22,7 @@ class Settings(BaseSettings):
     env: Literal["development", "test", "demo", "production"] = "development"
     database_url: str = "sqlite:///./jansetu.db"
     secret_key: SecretStr = SecretStr("")
-    jwt_expire_minutes: int = Field(default=720, gt=0)
+    jwt_expire_minutes: int = Field(default=720, gt=0, le=10080)
     cors_origins: str = "http://localhost:3000"
     demo_mode: bool = False
     seed_demo_data: bool = False
@@ -28,6 +30,15 @@ class Settings(BaseSettings):
     attachment_storage: Literal["filesystem", "database"] = "filesystem"
     max_upload_mb: int = Field(default=10, ge=1, le=50)
     escalation_token: SecretStr | None = None
+    sla_category_hours: dict[str, Annotated[int, Field(ge=1, le=8760)]] = Field(
+        default_factory=dict
+    )
+    sla_department_hours: dict[str, Annotated[int, Field(ge=1, le=8760)]] = Field(
+        default_factory=dict
+    )
+    sla_holidays: set[date] = Field(default_factory=set)
+    resend_api_key: SecretStr | None = None
+    notification_from: str = ""
 
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
@@ -44,8 +55,17 @@ class Settings(BaseSettings):
                 )
             if self.demo_mode or self.seed_demo_data:
                 raise ValueError("Demo data is disabled in production")
-            if self.database_url.startswith("sqlite"):
+            if not self.database_url.startswith("postgresql+psycopg://"):
                 raise ValueError("Production requires a PostgreSQL database")
+            if self.attachment_storage == "filesystem" and (
+                os.getenv("VERCEL") or os.getenv("RENDER")
+            ):
+                raise ValueError("Use database evidence storage on ephemeral hosting")
+            if any(
+                not origin.strip().startswith("https://") or "*" in origin
+                for origin in self.cors_origins.split(",")
+            ):
+                raise ValueError("Production requires explicit HTTPS CORS origins")
         elif (
             not self.secret_key.get_secret_value()
             or self.secret_key.get_secret_value() == DEV_KEY
@@ -56,6 +76,19 @@ class Settings(BaseSettings):
                 else DEV_KEY
             )
         return self
+
+    @property
+    def upload_limit_mb(self) -> int:
+        host_limit = 4 if os.getenv("VERCEL") else self.max_upload_mb
+        return min(
+            self.max_upload_mb, host_limit, 2 if self.demo_enabled else host_limit
+        )
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(
+            self.resend_api_key and self.notification_from and not self.demo_enabled
+        )
 
     @property
     def demo_enabled(self) -> bool:

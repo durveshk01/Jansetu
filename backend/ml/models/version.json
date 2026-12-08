@@ -1,1 +1,6 @@
-{"scikit-learn": "1.9.0"}
+{
+  "scikit-learn": "1.9.0",
+  "version": "local-triage-v2",
+  "features": "character",
+  "dataset_sha256": "f4199f03dded3e57dcca0f35106e4bd73773fe68f9037b999e33b8570e4dafcd"
+}

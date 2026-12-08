@@ -4,25 +4,22 @@ import Tr from "./Translation";
 import { useEffect, useState, type FormEvent } from "react";
 import { post, request, responseFor, type Complaint } from "@/lib/api";
 import AuditPanel from "./AuditPanel";
+import { categories } from "./ReportForm";
 import { Guard, usePortal } from "./PortalContext";
 import { Shell, Status, useResource } from "./PortalUI";
 
-type FileItem = { id: string; filename: string; content_type: string };
+type FileItem = {
+  id: string;
+  filename: string;
+  content_type: string;
+  can_delete: boolean;
+};
 type Option = { id: string; name: string };
 type Run = (
   action: () => Promise<unknown>,
   message: string,
   form?: HTMLFormElement,
 ) => Promise<void>;
-const nextStates: Record<string, string[]> = {
-  SUBMITTED: ["UNDER REVIEW", "REJECTED"],
-  "UNDER REVIEW": ["VERIFIED", "REJECTED"],
-  ASSIGNED: ["IN PROGRESS", "UNDER REVIEW"],
-  "IN PROGRESS": ["RESOLVED", "UNDER REVIEW"],
-  RESOLVED: ["CLOSED"],
-  REOPENED: ["IN PROGRESS", "UNDER REVIEW"],
-};
-
 function StaffTools({
   caseData: c,
   run,
@@ -36,6 +33,10 @@ function StaffTools({
 }) {
   const { user } = usePortal();
   const [department, setDepartment] = useState(c.department_id || "");
+  const [statusChoice, setStatusChoice] = useState("");
+  const status = c.next_statuses?.includes(statusChoice)
+    ? statusChoice
+    : c.next_statuses?.[0] || "";
   const departments = useResource<Option[]>("/api/departments");
   const selfAssignment = user?.role === "department_officer";
   const officers = useResource<Option[]>(
@@ -70,6 +71,17 @@ function StaffTools({
   }
   return (
     <>
+      {c.overdue && !c.escalated && (
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            void run(() => post(base + "/escalate", {}), "Escalated")
+          }
+        >
+          <Tr>Escalate complaint</Tr>
+        </button>
+      )}
       <div className="grid2">
         <form
           className="card form"
@@ -143,7 +155,7 @@ function StaffTools({
             <Tr>Assign complaint</Tr>
           </button>
         </form>
-        {(nextStates[c.status]?.length || 0) > 0 && (
+        {(c.next_statuses?.length || 0) > 0 && (
           <form
             className="card form"
             onSubmit={(e) =>
@@ -159,8 +171,13 @@ function StaffTools({
             </h2>
             <label className="field">
               <Tr>Next status</Tr>
-              <select key={c.status} name="status">
-                {nextStates[c.status].map((s) => (
+              <select
+                key={c.status}
+                name="status"
+                value={status}
+                onChange={(e) => setStatusChoice(e.target.value)}
+              >
+                {c.next_statuses?.map((s) => (
                   <option key={s} value={s}>
                     <Tr>{s}</Tr>
                   </option>
@@ -169,7 +186,15 @@ function StaffTools({
             </label>
             <label className="field">
               <Tr>Public note</Tr>
-              <textarea name="note" maxLength={2000} />
+              <textarea
+                name="note"
+                required={[
+                  "RESOLVED",
+                  "REJECTED",
+                  "AWAITING INFORMATION",
+                ].includes(status)}
+                maxLength={2000}
+              />
             </label>
             <button className="btn" disabled={busy}>
               <Tr>Save status</Tr>
@@ -199,6 +224,71 @@ function StaffTools({
             <Tr>Add comment</Tr>
           </button>
         </form>
+        {!["RESOLVED", "CLOSED", "MERGED", "REJECTED"].includes(c.status) && (
+          <form
+            className="card form"
+            onSubmit={(e) =>
+              submit(e, base + "/classification", "Review saved.")
+            }
+          >
+            <h2>
+              <Tr>Review classification</Tr>
+            </h2>
+            {c.recommendation && (
+              <div className="notice">
+                <strong>
+                  <Tr>Original recommendation</Tr>
+                </strong>
+                <p>
+                  <Tr>{c.recommendation.category}</Tr>
+                  {c.recommendation.subcategory && (
+                    <> · {c.recommendation.subcategory}</>
+                  )}{" "}
+                  · <Tr>{c.recommendation.source}</Tr> ·{" "}
+                  {c.recommendation.model_version}
+                </p>
+                {typeof c.recommendation.confidence === "number" && (
+                  <p>
+                    <Tr>Model score</Tr> ·{" "}
+                    {c.recommendation.confidence.toFixed(2)}
+                  </p>
+                )}
+                {c.recommendation.summary && (
+                  <p>
+                    <Tr>Original text excerpt</Tr> · {c.recommendation.summary}
+                  </p>
+                )}
+              </div>
+            )}
+            <label className="field">
+              <Tr>Category</Tr>
+              <select name="category" defaultValue={c.category}>
+                {categories.map((cat) => (
+                  <option value={cat} key={cat}>
+                    <Tr>{cat}</Tr>
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <Tr>Priority</Tr>
+              <select name="priority" defaultValue={c.priority}>
+                {["Low", "Medium", "High", "Critical"].map((p) => (
+                  <option key={p} value={p}>
+                    <Tr>{p}</Tr>
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <Tr>Review reason</Tr>
+              <textarea name="reason" required maxLength={1000} />
+            </label>
+            <button className="btn" disabled={busy}>
+              <Tr>Save review</Tr>
+            </button>
+          </form>
+        )}
         {user?.role !== "department_officer" && (
           <form
             className="card form"
@@ -327,12 +417,29 @@ function Detail({ id }: { id: string }) {
               {c.tracking_id} · {c.category} ·{" "}
               {c.department || "Department review pending"}
             </p>
-            {c.deadline && (
+            <p>
+              <Tr>Submitted on</Tr> · {new Date(c.created_at).toLocaleString()}
+            </p>
+            {(c.location_text || c.locality || c.district) && (
+              <p>
+                {[c.location_text, c.locality, c.district]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+            )}
+            {c.sla_paused && (
+              <p className="notice">
+                <Tr>SLA paused while awaiting information</Tr>
+              </p>
+            )}
+            {c.deadline && !c.sla_paused && (
               <p>
                 <Tr>SLA deadline</Tr> · {new Date(c.deadline).toLocaleString()}
               </p>
             )}
-            <p className="notice">{c.priority_reason}</p>
+            <p className="notice">
+              <Tr>Priority assessment</Tr> · <Tr>{c.priority}</Tr>
+            </p>
             <h2>{t("Status timeline", "स्थिति इतिहास", "स्थितीचा इतिहास")}</h2>
             <ol className="timeline">
               {c.timeline?.map((h, i) => (
@@ -367,6 +474,21 @@ function Detail({ id }: { id: string }) {
           {user?.role !== "citizen" && (
             <StaffTools caseData={c} run={run} busy={busy} revision={rev} />
           )}
+          {(user?.role !== "citizen" ||
+            c.status === "AWAITING INFORMATION") && (
+            <form
+              className="card form"
+              onSubmit={(e) => submit(e, "/updates", "Update saved.")}
+            >
+              <label className="field">
+                <Tr>Citizen-visible update</Tr>
+                <textarea name="reason" required maxLength={2000} />
+              </label>
+              <button className="btn" disabled={busy}>
+                <Tr>Send update</Tr>
+              </button>
+            </form>
+          )}
           <div className="grid2">
             <section className="card">
               <h2>
@@ -379,13 +501,36 @@ function Detail({ id }: { id: string }) {
                 </p>
               )}
               {files.data?.map((f) => (
-                <button
-                  key={f.id}
-                  className="text-link"
-                  onClick={() => showFile(f)}
-                >
-                  {f.filename}
-                </button>
+                <div key={f.id}>
+                  <button className="text-link" onClick={() => showFile(f)}>
+                    {f.filename}
+                  </button>
+                  {f.can_delete && (
+                    <button
+                      className="text-link"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t(
+                              "Withdraw this evidence?",
+                              "यह साक्ष्य हटाएँ?",
+                              "हा पुरावा मागे घ्यायचा?",
+                            ),
+                          )
+                        )
+                          void run(async () => {
+                            await request(base + "/attachments/" + f.id, {
+                              method: "DELETE",
+                            });
+                            setPreview(undefined);
+                          }, "Evidence withdrawn.");
+                      }}
+                    >
+                      <Tr>Withdraw evidence</Tr>
+                    </button>
+                  )}
+                </div>
               ))}
               {preview && (
                 <div className="file-preview">

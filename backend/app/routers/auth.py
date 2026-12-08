@@ -1,23 +1,41 @@
+from datetime import UTC, datetime
+from hashlib import sha256
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..models import User
-from ..schemas import Login, Register
-from ..security import current_user, get_db, hash_password, token_for, verify_password
+from ..models import RevokedSession, User
+from ..schemas import Login, ProfileIn, Register
+from ..security import (
+    current_user,
+    get_db,
+    hash_password,
+    oauth,
+    token_claims,
+    token_for,
+    verify_password,
+)
+from ..settings import settings
 
 router = APIRouter()
 
 
 @router.post("/api/auth/register")
 def register(data: Register, db: Session = Depends(get_db)):
+    if (
+        data.email.lower().endswith("@jansetu.demo")
+        or len(data.name.strip()) < 2
+        or len(data.email) > 255
+    ):
+        raise HTTPException(422, "Use a valid name and email address")
     if len(data.password.encode()) > 72:
         raise HTTPException(422, "Password exceeds 72 bytes")
     if db.scalar(select(User).where(User.email == data.email.lower())):
         raise HTTPException(409, "Email is already registered")
     u = User(
-        name=data.name,
+        name=data.name.strip(),
         email=data.email.lower(),
         password_hash=hash_password(data.password),
         phone=data.phone,
@@ -38,31 +56,47 @@ def register(data: Register, db: Session = Depends(get_db)):
     return {
         "access_token": token_for(u),
         "token_type": "bearer",
-        "user": {"id": u.id, "name": u.name, "email": u.email, "role": u.role},
+        "user": me(u),
     }
 
 
 @router.post("/api/auth/login")
 def login(data: Login, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.email == data.email.lower()))
-    if not u or not verify_password(data.password, u.password_hash):
+    if (
+        not u
+        or u.disabled
+        or (settings().env == "production" and u.email.endswith("@jansetu.demo"))
+        or not verify_password(data.password, u.password_hash)
+    ):
         raise HTTPException(401, "Incorrect email or password")
     return {
         "access_token": token_for(u),
         "token_type": "bearer",
-        "user": {
-            "id": u.id,
-            "name": u.name,
-            "email": u.email,
-            "role": u.role,
-            "department_id": u.department_id,
-        },
+        "user": me(u),
     }
 
 
 @router.post("/api/auth/logout")
-def logout(user: User = Depends(current_user)):
-    return {"ok": True, "message": "Remove the bearer token from this browser."}
+def logout(token: str = Depends(oauth), db: Session = Depends(get_db)):
+    claims = token_claims(token)
+    db.execute(
+        delete(RevokedSession).where(RevokedSession.expires_at <= datetime.now(UTC))
+    )
+    key = sha256(token.encode()).hexdigest()
+    if db.get(RevokedSession, key) is None:
+        db.add(
+            RevokedSession(
+                digest=key, expires_at=datetime.fromtimestamp(claims["exp"], UTC)
+            )
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.get(RevokedSession, key) is None:
+            raise
+    return {"ok": True}
 
 
 @router.get("/api/auth/me")
@@ -75,6 +109,10 @@ def me(user: User = Depends(current_user)):
         "city": user.city,
         "state": user.state,
         "language": user.language,
+        "phone": user.phone,
+        "email_updates": user.email_updates,
+        "email_verified": user.email_verified,
+        "email_enabled": settings().email_enabled,
         "department_id": user.department_id,
     }
 
@@ -86,10 +124,9 @@ def profile(user: User = Depends(current_user)):
 
 @router.patch("/api/citizens/profile")
 def update_profile(
-    data: dict, user: User = Depends(current_user), db: Session = Depends(get_db)
+    data: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
-    for k in ("name", "phone", "city", "state", "language"):
-        if k in data:
-            setattr(user, k, str(data[k])[:120])
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, key, value)
     db.commit()
     return me(user)

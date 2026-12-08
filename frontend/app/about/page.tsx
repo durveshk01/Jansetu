@@ -9,9 +9,9 @@ export default function Page() {
         </h2>
         <p>
           <Tr>
-            JanSetu is an educational project for reporting civic issues,
-            routing requests and following service updates. Demo records are
-            fictional.
+            Citizens can report local issues and follow their progress.
+            Department staff can coordinate repairs and publish updates on each
+            complaint.
           </Tr>
         </p>
       </article>

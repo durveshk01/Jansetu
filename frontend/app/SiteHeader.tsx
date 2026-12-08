@@ -10,7 +10,9 @@ import Brand from "./Brand";
 export default function SiteHeader() {
   const { user, logout, t, language, setLanguage } = usePortal();
   const links = [
-    [t("Home", "होम", "मुख्यपृष्ठ"), "/"],
+    ...(user
+      ? [[t("Profile", "प्रोफ़ाइल", "प्रोफाइल"), "/profile"]]
+      : [[t("Home", "होम", "मुख्यपृष्ठ"), "/"]]),
     [t("Services", "सेवाएँ", "सेवा"), "/services"],
     [t("Schemes", "योजनाएँ", "योजना"), "/schemes"],
     user
@@ -100,7 +102,7 @@ export default function SiteHeader() {
             <button
               className="btn nav-account"
               onClick={() => {
-                logout();
+                void logout();
                 setOpen(false);
               }}
             >
