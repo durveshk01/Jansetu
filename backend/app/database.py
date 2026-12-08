@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from sqlalchemy import MetaData, create_engine, inspect
+from sqlalchemy import MetaData, create_engine, event, inspect
 from sqlalchemy.orm import sessionmaker
 
 from .models import Base
@@ -13,8 +13,15 @@ engine = create_engine(
     if DATABASE_URL.startswith("sqlite")
     else {},
     pool_pre_ping=True,
+    hide_parameters=True,
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+if engine.dialect.name == "sqlite":
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
 
 
 def init_db() -> None:

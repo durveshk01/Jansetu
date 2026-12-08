@@ -57,6 +57,9 @@ def create_admin(db: Session, email: str, password: str) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser(
+        "baseline-evidence", help="Inventory existing attachments without a checksum"
+    )
     admin = sub.add_parser("create-admin")
     admin.add_argument("--email", default=os.getenv("BOOTSTRAP_ADMIN_EMAIL"))
     staff = sub.add_parser("create-staff")
@@ -68,6 +71,16 @@ def main() -> None:
     args = parser.parse_args()
     init_db()
     with SessionLocal() as db:
+        if args.command == "baseline-evidence":
+            from .services.evidence import baseline_legacy_evidence
+
+            completed, missing = baseline_legacy_evidence(db)
+            print(
+                f"Checksums recorded: {completed}. Unavailable objects: {len(missing)}."
+            )
+            if missing:
+                parser.exit(1, "\n".join(missing) + "\n")
+            return
         try:
             if args.command == "create-admin":
                 created = create_admin(

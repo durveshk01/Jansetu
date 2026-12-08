@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Notification, User
 from ..security import current_user, get_db
+from ..services.sla import utc
 
 router = APIRouter()
 
@@ -21,7 +22,9 @@ def notifications(
             "title": n.title,
             "message": n.message,
             "read": n.read,
-            "created_at": n.created_at.isoformat(),
+            "created_at": utc(n.created_at).isoformat(),
+            "event_type": n.event_type,
+            "email_status": n.email_status,
         }
         for n in db.scalars(
             select(Notification)

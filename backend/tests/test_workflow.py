@@ -144,7 +144,12 @@ def test_role_boundaries_and_feedback(client, auth):
             client.post(
                 path + "/update-status",
                 headers=auth("officer"),
-                json={"status": target},
+                json={
+                    "status": target,
+                    "note": "Repaired the damaged road surface."
+                    if target == "RESOLVED"
+                    else "",
+                },
             ).status_code
             == 200
         )

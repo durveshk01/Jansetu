@@ -2,10 +2,12 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -34,12 +36,40 @@ class User(Base):
     city: Mapped[str] = mapped_column(String(100), default="")
     state: Mapped[str] = mapped_column(String(100), default="")
     language: Mapped[str] = mapped_column(String(20), default="en")
+    verification_account: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    disabled: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    session_version: Mapped[int] = mapped_column(Integer, server_default="0")
+    email_verified: Mapped[bool] = mapped_column(Boolean, server_default="0")
+    email_updates: Mapped[bool] = mapped_column(Boolean, server_default="0")
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(40), default="citizen", index=True)
     department_id: Mapped[str | None] = mapped_column(
         ForeignKey("departments.id"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RateWindow(Base):
+    __tablename__ = "rate_windows"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    minute: Mapped[int] = mapped_column(Integer, index=True)
+    count: Mapped[int] = mapped_column(Integer)
+
+
+class AccountAction(Base):
+    __tablename__ = "account_actions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    purpose: Mapped[str] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("user_id", "purpose", name="uq_account_action"),)
+
+
+class RevokedSession(Base):
+    __tablename__ = "revoked_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class Department(Base):
@@ -53,6 +83,11 @@ class Department(Base):
 
 class Complaint(Base):
     __tablename__ = "complaints"
+    __table_args__ = (
+        Index("uq_complaint_submission", "citizen_id", "submission_key", unique=True),
+        Index("ix_complaint_department_created", "department_id", "created_at"),
+        Index("ix_complaint_escalation", "escalated_at", "deadline"),
+    )
     id: Mapped[str] = mapped_column(
         String, primary_key=True, default=lambda: str(uuid.uuid4())
     )
@@ -70,6 +105,12 @@ class Complaint(Base):
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     location_text: Mapped[str] = mapped_column(String(255), default="")
+    district: Mapped[str] = mapped_column(String(100), server_default="")
+    locality: Mapped[str] = mapped_column(String(100), server_default="")
+    submission_key: Mapped[str | None] = mapped_column(String(36))
+    submission_hash: Mapped[str | None] = mapped_column(String(64))
+    recommendation: Mapped[dict | None] = mapped_column(JSON)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     deadline: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -97,6 +138,8 @@ class StatusHistory(Base):
     )
     complaint_id: Mapped[str] = mapped_column(ForeignKey("complaints.id"), index=True)
     status: Mapped[str] = mapped_column(String(40))
+    previous_status: Mapped[str | None] = mapped_column(String(40))
+    event_type: Mapped[str | None] = mapped_column(String(80))
     actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -112,6 +155,9 @@ class Attachment(Base):
     path: Mapped[str] = mapped_column(String(512))
     content: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     content_type: Mapped[str] = mapped_column(String(100))
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    uploader_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -124,6 +170,17 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(180))
     message: Mapped[str] = mapped_column(Text)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
+    event_type: Mapped[str | None] = mapped_column(String(80))
+    email_status: Mapped[str] = mapped_column(String(20), server_default="disabled")
+    email_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    email_next_attempt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_first_attempt: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    email_provider_id: Mapped[str | None] = mapped_column(String(120))
+    __table_args__ = (
+        Index("ix_notification_delivery", "email_status", "email_next_attempt"),
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

@@ -3,10 +3,12 @@ from datetime import UTC, datetime
 from hashlib import sha256
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
-from ..models import AuditRecord, Complaint, Notification, StatusHistory, User
+from ..models import AuditRecord, Complaint, StatusHistory, User
+from .delivery import notify
+from .sla import deadline_after, remaining_time, utc
 
 STAFF = (
     "department_officer",
@@ -18,24 +20,31 @@ MANAGERS = STAFF[1:]
 DEPARTMENT_ROLES = STAFF[:2]
 TERMINAL = ("RESOLVED", "CLOSED", "REJECTED", "MERGED")
 TRANSITIONS = {
-    "SUBMITTED": {"UNDER REVIEW", "ASSIGNED", "REJECTED"},
-    "UNDER REVIEW": {"VERIFIED", "ASSIGNED", "REJECTED"},
+    "SUBMITTED": {"RECEIVED", "UNDER REVIEW", "ASSIGNED", "REJECTED"},
+    "RECEIVED": {"UNDER REVIEW", "ASSIGNED", "REJECTED"},
+    "UNDER REVIEW": {"VERIFIED", "ASSIGNED", "AWAITING INFORMATION", "REJECTED"},
     "VERIFIED": {"ASSIGNED"},
     "ASSIGNED": {"IN PROGRESS", "UNDER REVIEW"},
-    "IN PROGRESS": {"RESOLVED", "UNDER REVIEW"},
+    "IN PROGRESS": {"RESOLVED", "UNDER REVIEW", "AWAITING INFORMATION"},
+    "AWAITING INFORMATION": {"UNDER REVIEW", "IN PROGRESS"},
     "RESOLVED": {"CLOSED"},
     "REOPENED": {"UNDER REVIEW", "ASSIGNED", "IN PROGRESS"},
 }
 
 
-def utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+def reporting_cases(verification: bool = False):
+    return select(Complaint).where(
+        Complaint.citizen_id.in_(
+            select(User.id).where(User.verification_account == verification)
+        )
+    )
 
 
 def scoped(user: User):
     query = select(Complaint)
     if user.role == "citizen":
         return query.where(Complaint.citizen_id == user.id)
+    query = reporting_cases(user.verification_account)
     if user.role in DEPARTMENT_ROLES:
         if not user.department_id:
             raise HTTPException(403, "Department assignment required")
@@ -68,17 +77,31 @@ def record_event(
     event: str,
     note: str,
     at: datetime | None = None,
+    *,
+    public: bool = True,
+    reference: str | None = None,
 ) -> None:
     stamp = at or datetime.now(UTC)
-    db.add(
-        StatusHistory(
-            complaint_id=case.id,
-            actor_id=actor,
-            status=case.status,
-            note=note,
-            created_at=stamp,
-        )
+    old_status = inspect(case).attrs.status.history.deleted
+    before = (
+        old_status[0]
+        if old_status
+        else (None if event == "COMPLAINT_REGISTERED" else case.status)
     )
+    case.version += 1
+    db.flush()
+    if public:
+        db.add(
+            StatusHistory(
+                complaint_id=case.id,
+                actor_id=actor,
+                status=case.status,
+                previous_status=before,
+                event_type=event,
+                note=note,
+                created_at=stamp,
+            )
+        )
     previous = db.scalar(
         select(AuditRecord)
         .where(AuditRecord.complaint_id == case.id, AuditRecord.sequence.is_not(None))
@@ -90,6 +113,10 @@ def record_event(
     payload = json.dumps(
         {
             "actor": actor,
+            "previous_status": before,
+            "reference": reference,
+            "deadline": utc(case.deadline).isoformat() if case.deadline else None,
+            "paused_at": utc(case.paused_at).isoformat() if case.paused_at else None,
             "time": utc(stamp).isoformat(),
             "status": case.status,
             "note": note,
@@ -111,21 +138,32 @@ def record_event(
             created_at=stamp,
         )
     )
-    db.add(
-        Notification(
-            user_id=case.citizen_id,
-            title=event.replace("_", " ").title(),
-            message=f"{case.tracking_id}: {note}",
+    if public:
+        notify(
+            db,
+            case.citizen_id,
+            event.replace("_", " ").title(),
+            f"{case.tracking_id}: {note}",
+            event,
+            stamp,
         )
-    )
 
 
-def transition(case: Complaint, target: str) -> None:
+def transition(case: Complaint, target: str, at: datetime | None = None) -> None:
     if target not in TRANSITIONS.get(case.status, set()):
         raise HTTPException(409, f"Cannot change {case.status} to {target}")
+    stamp = at or datetime.now(UTC)
+    if target == "AWAITING INFORMATION":
+        case.paused_at = stamp
+    elif case.paused_at:
+        if case.deadline:
+            case.deadline = deadline_after(
+                stamp, remaining_time(case.paused_at, case.deadline)
+            )
+        case.paused_at = None
     case.status = target
     if target == "RESOLVED":
-        case.resolved_at = datetime.now(UTC)
+        case.resolved_at = stamp
 
 
 def verify_chain(db: Session, cid: str) -> dict:
