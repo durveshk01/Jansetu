@@ -1,51 +1,46 @@
 # JanSetu
 
-JanSetu is an educational civic-service portal. A citizen can report a local issue, follow its timeline, attach evidence, rate a resolution and reopen the case. Department staff work from a scoped queue. The public transparency page shows aggregate service statistics.
+JanSetu connects citizens reporting local problems with the department responsible for the work. Each complaint has a tracking ID, private evidence, a recorded history and a service deadline. Citizens can reply to information requests, follow public updates, rate a completed resolution and reopen it. Staff can assign work, review routing suggestions, coordinate privately and record the outcome.
 
-**JanSetu is live on Vercel Hobby and Neon Free.** The login page displays the fictional citizen credentials. Use demo data only. [Open the portal](https://jansetu-bay.vercel.app) · [API readiness](https://jansetu-api.vercel.app/ready) · [Verification](docs/verification.md)
+**Production** runs on Vercel and Neon PostgreSQL. Register a citizen account to file a complaint. The public transparency dashboard requires no account. [Portal](https://jansetu-civic-six.vercel.app) · [Public dashboard](https://jansetu-civic-six.vercel.app/transparency) · [API readiness](https://jansetu-civic-api.vercel.app/ready) · [Release verification](docs/verification.md)
 
-![JanSetu homepage with service shortcuts and an illustrated neighbourhood map](docs/screenshots/desktop.png)
+The November demonstration has separate synthetic records and shared accounts. Use it for practice. [Demonstration](https://jansetu-bay.vercel.app)
 
-[Mobile screenshot](docs/screenshots/mobile.png)
+![JanSetu portal with service shortcuts and illustrated neighbourhood](docs/screenshots/desktop.png)
 
-## Verified workflows
+## Citizen, officer and public services
 
-- A browser test signs in as a citizen, files a complaint, signs in separately as an officer, assigns the complaint and checks the citizen's timeline. It then resolves, rates and reopens the case.
-- API tests exercise department and citizen access rules, persistent feedback, private attachment access, internal comments, duplicate merges, invalid transitions and repeated SLA escalation.
-- The local audit verifier recomputes event hashes in sequence and identifies a modified record. The optional EVM adapter signed a transaction on a local Hardhat network and verified its receipt after the second confirmation.
-- The public analytics service returns median and 90th-percentile resolution times, SLA compliance, monthly category counts and coarse location cells. Tests use known durations to check the calculations.
-- The language selector persists English, Hindi or Marathi across navigation. Stored complaint text, some operational messages and source citations retain their original language.
-- The synthetic English classifier achieved **0.407 holdout accuracy on 27 examples**. Its per-class scores and confusion matrix are published. [Baseline report](docs/ai-pipeline.md)
+- Registration, login, per-session logout, password changes, profile editing and persistent English, Hindi or Marathi preferences. A password change ends other sessions. Optional verified-email recovery requires a configured sender.
+- Filing supports a category, original description, affected-person count, coordinates or a location description, district, locality and optional evidence. Per-citizen retry keys protect repeat submissions. Authorized users can download evidence and withdraw eligible files.
+- Department officers can claim a case, add public updates or internal notes and record a resolution. Supervisors can reassign work. Department dashboards show current assignments, overdue work, performance and escalation history. Database scope checks protect each operation.
+- SLA clocks support information-request pauses, configured Indian holiday dates and category or department targets. A scheduled worker processes missed deadlines after restarts. Each escalation persists a single event and notifies a supervisor or administrator.
+- Public reports use real operational rows, including total, pending, resolved, overdue, resolution rate, median, 90th percentile and SLA compliance. Category, department, monthly and geographic breakdowns suppress small contributor groups.
+- Routing assistance records its source, version and original-text excerpt. A synthetic English test set of 27 examples yielded 0.444 accuracy and 0.464 macro F1. A multilingual vocabulary or staff review handles low model scores. Staff can record corrections. [Evaluation and confusion matrix](docs/ai-pipeline.md)
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  Browser[Next.js 15 portal] --> API[FastAPI routers]
-  Scheduler[Scheduled GitHub Action] --> API
-  API --> ORM[SQLAlchemy]
-  ORM --> DB[(SQLite or PostgreSQL)]
-  API --> ML[Local scikit-learn baseline]
-  API --> Files[Private files in filesystem mode]
-  API -. optional signed transaction .-> EVM[JanSetuAudit contract]
-```
+The Next.js 15 App Router calls FastAPI over HTTPS. SQLAlchemy and Alembic manage PostgreSQL and development SQLite. Production uses private database-backed evidence and SHA-256 checksums. The local audit chain works without a blockchain connection. Optional EVM anchoring verifies signed transaction receipts. [Architecture](docs/architecture.md) · [Database](docs/database.md) · [API](docs/api.md) · [Audit design](docs/blockchain.md)
 
 ## Run locally
 
-Use Python 3.12 and Node 24 for the documented setup. The Compose build installs its own dependencies.
+With Docker installed, start the sample portal and API from the repository root.
 
-In PowerShell, from the repository root, start the API in demo mode.
+```sh
+docker compose up --build --wait
+```
+
+Open `http://localhost:3000`. The API documentation is at `http://localhost:8000/docs`. Compose uses a PostGIS database, named volumes and an explicitly seeded demonstration. Its sign-in banner identifies the sample citizen. Set `API_PORT` and `WEB_PORT` before building to choose other ports.
+
+For a fresh development installation in PowerShell, use Python 3.12 and Node 24. In one terminal run the API.
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
-$env:ENV = 'demo'
-$env:DEMO_MODE = 'true'
 .\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal start the portal.
+In a second terminal run the frontend.
 
 ```powershell
 cd frontend
@@ -54,60 +49,23 @@ $env:NEXT_PUBLIC_API_URL = 'http://localhost:8000'
 npm run dev
 ```
 
-Open `http://localhost:3000`. API documentation is at `http://localhost:8000/docs`. The demo banner shows the fictional citizen credentials. The seeded road officer is `officer@jansetu.demo` and uses the same demo password. Use a separate database for real accounts.
-
-## Run with Docker
+To create staff from a trusted backend shell, run the commands below with the intended database configured. Password input is hidden. The CLI refuses to convert an existing citizen implicitly.
 
 ```sh
-docker compose up --build
-```
-
-The default stack starts a PostGIS database, a migrating API and the frontend. The Compose acceptance run passed the complaint smoke test and all three browser scenarios. The local EVM node is available through the optional `chain` profile.
-
-## Configuration
-
-Set variables in the process environment or hosting dashboard. The backend reads process variables. The frontend embeds its public API URL at build time.
-
-| Variable | Purpose |
-| --- | --- |
-| `ENV` | `development`, `test`, `demo` or `production` |
-| `DATABASE_URL` | SQLite file locally or a PostgreSQL connection string. Both `postgres://` and `postgresql://` are normalized to the psycopg 3 driver |
-| `SECRET_KEY` | Private JWT signing secret, at least 32 characters in production |
-| `JWT_EXPIRE_MINUTES` | Token lifetime, default 720 minutes |
-| `DEMO_MODE` | Enables fictional seeds, the credentials banner and demo limits. Production rejects demo mode |
-| `SEED_DEMO_DATA` | Legacy demo alias, also rejected in production |
-| `CORS_ORIGINS` | Comma-separated exact frontend origins, including any permitted preview origins |
-| `NEXT_PUBLIC_API_URL` | Public backend origin used by Next.js |
-| `PORT` | Backend listening port in the container, default 8000 |
-| `ATTACHMENT_STORAGE`, `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Choose `filesystem` (default, uses `UPLOAD_DIR`) or `database` (hosted demo). Demo uploads are capped at 2 MiB and three per case |
-| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Optional input to the administrator CLI. Interactive passwords are hidden |
-| `ESCALATION_TOKEN` | Scheduler credential for the protected escalation endpoint |
-| `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONFIRMATIONS` | Optional EVM connection, contract, authorized signer and confirmation depth |
-
-For a non-demo installation, run migrations and create staff from the backend directory.
-
-```sh
-alembic upgrade head
 python -m app.cli create-admin --email admin@example.org
 python -m app.cli create-staff --email officer@example.org --role department_officer --department "Road Maintenance"
 ```
 
-## Checks
+## Tests
 
-| Directory | Command |
+| Directory | Checks |
 | --- | --- |
-| `backend` | `python -m pytest --cov=app --cov-report=term-missing` |
-| `backend` | `alembic upgrade head && alembic check` |
-| `backend` | `ruff check app tests migrations` and `mypy --check-untyped-defs --ignore-missing-imports app` |
-| `frontend` | `npm run typecheck`, `npm test`, `npm run build` |
-| `qa` | `npm install`, `npm run lint`, `npx playwright install chromium`, `npm run test:e2e` against the running demo |
-| `blockchain` | `npm install && npm test` |
-| Repository root | `python ml/training/train_classifier.py` and `bash scripts/smoke.sh "$API_BASE_URL"` |
+| `backend` | `python -m alembic upgrade head`, `python -m alembic check`, `python -m pytest --cov=app`, `ruff check app tests migrations`, `mypy --check-untyped-defs --ignore-missing-imports app` |
+| `frontend` | `npm ci`, `npm test`, `npm run typecheck`, `npm run build` |
+| `qa` | `npm ci`, `npm run lint`, `npx playwright install chromium`, `npm run test:e2e` against the local stack |
+| `blockchain` | `npm ci`, `npm test`. Run `scripts/check_anchor.py` with the chain dependencies against a disposable Hardhat node |
+| Repository root | `python ml/training/train_classifier.py` reproduces the synthetic evaluation |
 
-The smoke script needs `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a test citizen and **creates a complaint**. For Postgres tests use a disposable database and set both `DATABASE_URL` and `TEST_DATABASE_URL`. The GitHub workflow includes SQLite, Postgres, browser, image build, contract and secret-scan jobs. [CI configuration](.github/workflows/ci.yml)
+Set `TEST_DATABASE_URL` only to a disposable database. The tests seed fictional accounts and write fixtures. For PostgreSQL on Windows with an IPv4-only Docker mapping, use `127.0.0.1` in the test connection. Production browser tests support dedicated verification accounts through `JANSETU_QA_LIVE=1`. [CI](.github/workflows/ci.yml) · [Verification](docs/verification.md)
 
-## Deployment and limits
-
-The hosted portal and API use separate Vercel Hobby projects. Neon Free stores complaints, audit history and private attachment bytes. Cold starts and free-tier storage and compute quotas apply. The public installation uses the local hash-chain verifier. Independent EVM anchoring requires a separately configured signer and contract. [Deployment steps](DEPLOY_STEPS.md) · [Security](docs/security.md) · [Audit design](docs/blockchain.md)
-
-Licensed under the [MIT License](LICENSE).
+[Deployment, environment variables and troubleshooting](DEPLOY_STEPS.md) · [Security](docs/security.md) · [Release audit](docs/release-audit.md) · [MIT license](LICENSE)

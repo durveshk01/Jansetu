@@ -1,5 +1,24 @@
 # Verification record
 
+## December 2026 operational release
+
+The operational portal and API use separate Vercel projects. Neon PostgreSQL 18 stores the complaints and private attachment bytes. The November demonstration below is a separate installation. [Operational portal](https://jansetu-civic-six.vercel.app) · [API readiness](https://jansetu-civic-api.vercel.app/ready) · [Release audit and acceptance criteria](release-audit.md)
+
+| Check | Observed result |
+| --- | --- |
+| December implementation and infrastructure | PR 3 merged. Seven test jobs passed on its main revision. The publication job was skipped in that run. The first live release was deployed separately and identified as `d40e5dc` on both public origins. [PR 3](https://github.com/durveshk01/Jansetu/pull/3) · [CI run](https://github.com/durveshk01/Jansetu/actions/runs/48044030958) |
+| Online role workflows on the first live release | Four Playwright scenarios passed on the public portal. They covered registration, sign-in, private image upload, staff review, assignment, internal and public notes, resolution, feedback, reopening, in-app notifications, administration, language persistence and mobile navigation |
+| Live scheduler | A controlled overdue verification case produced one escalation. The repeat run processed zero. [First dispatch](https://github.com/durveshk01/Jansetu/actions/runs/48042072027) · [Repeat dispatch](https://github.com/durveshk01/Jansetu/actions/runs/48043954148) |
+| Permanent administrator | The designated account authenticated with the government administrator role. Its dashboard and escalation history returned HTTP 200. Its generated password is held in the operator's Windows-protected credential file |
+| Hosted persistence | An independently saved receipt identifies a verification complaint, its timeline and a 76-byte PNG. The authorized download matched the recorded digest across deployments |
+| Logical restore | A read-only export of the live application schema at revision `4e063ba9c857` restored on PostgreSQL 18. Six complaints, 32 history entries, 38 audit entries and 38 notices matched the snapshot. All four active evidence files matched their checksums. The temporary container was removed |
+| Follow-up regression suite | 40 backend tests passed on SQLite and on PostgreSQL 16. Both include a restart, evidence integrity, paused SLA clocks and held-out authorization checks. The follow-up also exercises officer-reviewed priority on reopening and notification of the responsible staff member |
+| Follow-up local browser and client | Six Playwright scenarios passed against the rebuilt Compose stack. Four public routes passed the automated axe WCAG A/AA checks after enlarging the account links. A simulated registration conflict displayed Marathi and Hindi feedback while preserving the entered name. All four API client tests passed |
+
+Email acceptance and recovery were tested with a fixture provider. Production sender credentials and an approved SMS channel are unconfigured. The signed EVM receipt test uses a disposable chain. [Model evaluation](ai-pipeline.md) · [Operational configuration](../DEPLOY_STEPS.md)
+
+## November verification history
+
 The first local checks ran on November 28, 2026. The application ran on Windows with SQLite, Uvicorn, Next.js 15.5.28 and a real Chrome browser. The API and frontend used loopback ports 18061 and 13061. The local Python environment used installed packages and available offline copies. The frontend used the existing npm installation. The subsequent Compose and PostgreSQL acceptance run and the November 29 rerun are recorded below.
 
 ## Local results
