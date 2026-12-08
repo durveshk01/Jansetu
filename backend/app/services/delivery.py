@@ -8,9 +8,33 @@ from urllib.request import Request, urlopen
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Notification, User
+from ..models import Complaint, Notification, User
 from ..settings import settings
 from .sla import utc
+
+
+def review_recipients(db: Session, case: Complaint, *, prefer_assignee: bool = False):
+    owner = db.get(User, case.citizen_id)
+    scope = select(User.id).where(
+        User.verification_account == bool(owner and owner.verification_account),
+        User.disabled.is_(False),
+    )
+    if case.department_id:
+        department = scope.where(User.department_id == case.department_id)
+        if prefer_assignee and case.officer_id:
+            assignee = db.scalar(
+                department.where(
+                    User.id == case.officer_id, User.role == "department_officer"
+                )
+            )
+            if assignee:
+                return [assignee]
+        managers = db.scalars(department.where(User.role == "department_manager")).all()
+        if managers:
+            return managers
+    return db.scalars(
+        scope.where(User.role.in_(("government_administrator", "super_administrator")))
+    ).all()
 
 
 def notify(
@@ -19,7 +43,11 @@ def notify(
     user = db.get(User, recipient)
     cfg = settings()
     queued = bool(
-        user and user.email_verified and user.email_updates and cfg.email_enabled
+        user
+        and not user.disabled
+        and user.email_verified
+        and user.email_updates
+        and cfg.email_enabled
     )
     db.add(
         Notification(
@@ -103,6 +131,7 @@ def deliver(db: Session, at: datetime | None = None, limit: int = 8) -> dict[str
         owner = db.get(User, row.user_id)
         if (
             not owner
+            or owner.disabled
             or not owner.email_verified
             or not owner.email_updates
             or not settings().email_enabled

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Tr from "../Translation";
 import { useEffect, useState, type FormEvent } from "react";
 import { post } from "@/lib/api";
 import { usePortal } from "../PortalContext";
@@ -98,7 +99,7 @@ export default function AccountAction() {
             )}
             {error && (
               <p role="alert" className="notice error-notice">
-                {error}
+                <Tr>{error}</Tr>
               </p>
             )}
             <button className="btn" disabled={busy}>

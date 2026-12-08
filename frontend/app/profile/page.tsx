@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { request, type User } from "@/lib/api";
+import { post, request, type Session, type User } from "@/lib/api";
 import { Guard, usePortal } from "../PortalContext";
 import { Field, Shell } from "../PortalUI";
 import Tr from "../Translation";
@@ -110,7 +110,7 @@ function ProfileForm({ user }: { user: User }) {
       )}
       {error && (
         <p role="alert" className="notice error-notice">
-          {error}
+          <Tr>{error}</Tr>
         </p>
       )}
       {message && (
@@ -125,11 +125,83 @@ function ProfileForm({ user }: { user: User }) {
   );
 }
 
+function PasswordForm() {
+  const { signIn, t } = usePortal();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  async function change(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setBusy(true);
+    setSaved(false);
+    setError("");
+    try {
+      const session = await post<Session>(
+        "/api/auth/change-password",
+        Object.fromEntries(new FormData(form)),
+      );
+      signIn(session);
+      form.reset();
+      setSaved(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="card form" method="post" onSubmit={change}>
+      <h2>{t("Change password", "पासवर्ड बदलें", "संकेतशब्द बदला")}</h2>
+      <Field
+        id="current_password"
+        label={t("Current password", "वर्तमान पासवर्ड", "सध्याचा संकेतशब्द")}
+        type="password"
+        autoComplete="current-password"
+        required
+      />
+      <Field
+        id="new_password"
+        label={t("New password", "नया पासवर्ड", "नवीन संकेतशब्द")}
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={10}
+        maxLength={72}
+      />
+      {error && (
+        <p role="alert">
+          <Tr>{error}</Tr>
+        </p>
+      )}
+      {saved && (
+        <p role="status">
+          {t(
+            "Password changed. Other sessions have ended.",
+            "पासवर्ड बदल गया है। दूसरे सत्र समाप्त हो गए हैं।",
+            "संकेतशब्द बदलला. इतर सत्रे समाप्त झाली आहेत.",
+          )}
+        </p>
+      )}
+      <button className="btn" disabled={busy}>
+        {t("Save password", "पासवर्ड सहेजें", "संकेतशब्द जतन करा")}
+      </button>
+    </form>
+  );
+}
+
 export default function Profile() {
   const { user, t } = usePortal();
   return (
     <Shell title={t("My profile", "मेरी प्रोफ़ाइल", "माझे प्रोफाइल")}>
-      <Guard>{user && <ProfileForm key={user.id} user={user} />}</Guard>
+      <Guard>
+        {user && (
+          <>
+            <ProfileForm key={user.id} user={user} />
+            {!user.email.endsWith("@jansetu.demo") && <PasswordForm />}
+          </>
+        )}
+      </Guard>
     </Shell>
   );
 }

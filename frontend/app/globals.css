@@ -766,7 +766,14 @@ h3 {
   font-size: 14px;
 }
 .account-switch {
-  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.account-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .form-section-title {
   font-size: 18px;

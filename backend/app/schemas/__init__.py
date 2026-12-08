@@ -31,6 +31,11 @@ class Login(BaseModel):
     password: str
 
 
+class ChangePassword(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=10, max_length=72)
+
+
 class Coordinates(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)

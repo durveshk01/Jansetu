@@ -1,5 +1,5 @@
 "use client";
-import Tr from "./Translation";
+import Tr, { useTranslate } from "./Translation";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -58,6 +58,7 @@ function Bars({
   );
 }
 function Figures({ staff }: { staff: boolean }) {
+  const translate = useTranslate();
   const result = useResource<Report>(
     staff ? "/api/admin/analytics" : "/api/transparency",
   );
@@ -117,7 +118,7 @@ function Figures({ staff }: { staff: boolean }) {
             <Bars
               title="Monthly category volume"
               rows={r.trends.map((x) => ({
-                label: x.month + " · " + x.category,
+                label: x.month + " · " + translate(x.category),
                 value: x.count,
               }))}
             />
@@ -128,7 +129,7 @@ function Figures({ staff }: { staff: boolean }) {
             <Bars
               title="Category distribution"
               rows={Object.entries(r.categories).map(([label, value]) => ({
-                label,
+                label: translate(label),
                 value,
               }))}
             />
@@ -154,7 +155,7 @@ function Figures({ staff }: { staff: boolean }) {
                   <tbody>
                     {r.departments.map((d) => (
                       <tr key={d.name}>
-                        <td>{d.name}</td>
+                        <td><Tr>{d.name}</Tr></td>
                         <td>{d.total}</td>
                         <td>{d.resolved ?? "—"}</td>
                       </tr>

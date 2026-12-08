@@ -2,12 +2,12 @@ from datetime import UTC, datetime
 from hashlib import sha256
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..models import RevokedSession, User
-from ..schemas import Login, ProfileIn, Register
+from ..models import AccountAction, RevokedSession, User
+from ..schemas import ChangePassword, Login, ProfileIn, Register
 from ..security import (
     current_user,
     get_db,
@@ -97,6 +97,45 @@ def logout(token: str = Depends(oauth), db: Session = Depends(get_db)):
         if db.get(RevokedSession, key) is None:
             raise
     return {"ok": True}
+
+
+@router.post("/api/auth/change-password")
+def change_password(
+    data: ChangePassword,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if user.email.endswith("@jansetu.demo"):
+        raise HTTPException(403, "Shared demonstration accounts have fixed credentials")
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(400, "The current password is incorrect")
+    if len(data.new_password.encode()) > 72:
+        raise HTTPException(422, "Password exceeds 72 bytes")
+    # The previous digest is a compare-and-swap guard on both database engines.
+    changed = db.scalar(
+        update(User)
+        .where(
+            User.id == user.id,
+            User.password_hash == user.password_hash,
+            User.disabled.is_(False),
+        )
+        .values(
+            password_hash=hash_password(data.new_password),
+            session_version=User.session_version + 1,
+        )
+        .returning(User.id)
+        .execution_options(synchronize_session=False)
+    )
+    if changed is None:
+        raise HTTPException(409, "The account changed. Sign in again.")
+    db.execute(
+        delete(AccountAction).where(
+            AccountAction.user_id == user.id, AccountAction.purpose == "reset"
+        )
+    )
+    db.commit()
+    db.refresh(user)
+    return {"access_token": token_for(user), "token_type": "bearer", "user": me(user)}
 
 
 @router.get("/api/auth/me")

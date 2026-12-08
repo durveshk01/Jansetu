@@ -23,7 +23,8 @@ jobs:
             result=$(curl --silent --show-error --fail --max-time 90 --retry 2 --retry-all-errors -X POST \
               -H "Authorization: Bearer $ESCALATION_TOKEN" "${API_BASE_URL%/}/api/admin/escalations")
             count=$(jq -er '.escalated | select(type == "number")' <<<"$result")
-            echo "Batch $batch processed $count overdue complaints"
-            ((count < 100)) && break
+            attempted=$(jq -er '[.email[]] | add // 0' <<<"$result")
+            echo "Batch $batch processed $count overdue complaints and $attempted email records"
+            ((count < 100 && attempted < 8)) && break
           done
           exit 0

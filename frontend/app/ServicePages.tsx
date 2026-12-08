@@ -39,7 +39,7 @@ export function Schemes() {
             <p>{s.eligibility}</p>
             <p className="notice">
               {s.source} ·{" "}
-              {s.verified ? "Verified source" : "Fictional demo record"} ·{" "}
+              <Tr>{s.verified ? "Verified source" : "Fictional demo record"}</Tr> ·{" "}
               {s.last_verified}
             </p>
           </article>
@@ -91,12 +91,12 @@ export function Assistant() {
           <textarea required maxLength={4000} name="query" />
         </label>
         <button className="btn" disabled={busy}>
-          {busy ? "…" : "Ask JanSetu"}
+          {busy ? "…" : <Tr>Ask JanSetu</Tr>}
         </button>
         {answer && (
           <div className="notice" role="status">
             {answer.answer}
-            <p>Source · {answer.source}</p>
+            <p><Tr>Source</Tr> · {answer.source}</p>
           </div>
         )}
         {error && (
@@ -208,7 +208,7 @@ function MapView() {
       {result.data && (
         <div className="card">
           <p>
-            {result.data.features.length} geolocated complaints in this view
+              <Tr>Complaints with a location in this view</Tr> · {result.data.features.length}
           </p>
           <GISMap features={result.data.features} />
         </div>

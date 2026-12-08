@@ -1,5 +1,5 @@
 "use client";
-import Tr from "./Translation";
+import Tr, { useTranslate } from "./Translation";
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -17,12 +17,13 @@ export function Shell({
   children: ReactNode;
   account?: boolean;
 }) {
+  const translate = useTranslate();
   return (
     <main
       id="main-content"
       className={`main shell ${account ? "account-page" : ""}`}
     >
-      <nav className="breadcrumb" aria-label="Breadcrumb">
+      <nav className="breadcrumb" aria-label={translate("Breadcrumb")}>
         <Link href="/">
           <Tr>Home</Tr>
         </Link>
@@ -89,7 +90,7 @@ export function Status({
   if (error)
     return (
       <div className="notice error-notice" role="alert">
-        {error}
+        <Tr>{error}</Tr>
         <button className="btn secondary" onClick={refresh}>
           <Tr>Try again</Tr>
         </button>
@@ -98,7 +99,7 @@ export function Status({
   return loading ? (
     <div className="card loading-state" role="status">
       <span className="spinner" />
-      Loading…
+      <Tr>Loading…</Tr>
     </div>
   ) : null;
 }

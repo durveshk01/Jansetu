@@ -8,13 +8,31 @@ test("citizen report, officer assignment and citizen timeline", async ({
   const citizen = await browser.newPage({ baseURL });
   const officer = await browser.newPage({ baseURL });
   const errors = [];
+  const writes = [];
   for (const page of [citizen, officer]) {
     page.on("pageerror", (err) => errors.push(err.message));
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      if (
+        response.request().method() === "POST" &&
+        url.pathname.startsWith("/api/")
+      )
+        writes.push([url.pathname.split("/").pop(), response.status()]);
+    });
+    page.on("requestfailed", (request) => {
+      const url = new URL(request.url());
+      if (request.method() === "POST" && url.pathname.startsWith("/api/"))
+        writes.push([
+          url.pathname.split("/").pop(),
+          request.failure()?.errorText,
+        ]);
+    });
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
     });
   }
   async function login(page, role) {
+    await page.bringToFront();
     const { email, password } = account(role);
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
@@ -76,10 +94,12 @@ test("citizen report, officer assignment and citizen timeline", async ({
     await expect(officer.getByText("Internal comment added.")).toBeVisible();
     await officer.getByRole("button", { name: "Assign complaint" }).click();
     await expect(officer.getByText("Assignment saved.")).toBeVisible();
+    await citizen.bringToFront();
     await citizen.goto(url);
     await expect(
       citizen.getByText("Department assignment updated."),
     ).toBeVisible();
+    await officer.bringToFront();
     for (const status of ["IN PROGRESS", "RESOLVED"]) {
       await officer.getByLabel("Next status").selectOption(status);
       await officer
@@ -92,6 +112,7 @@ test("citizen report, officer assignment and citizen timeline", async ({
       await officer.getByRole("button", { name: "Save status" }).click();
       await expect(officer.locator(".timeline b").last()).toHaveText(status);
     }
+    await citizen.bringToFront();
     await citizen.reload();
     await expect(
       citizen.getByText("Surface repaired and inspected."),
@@ -115,6 +136,9 @@ test("citizen report, officer assignment and citizen timeline", async ({
       citizen.getByRole("heading", { name: "Reopened", exact: true }).first(),
     ).toBeVisible();
     expect(errors).toEqual([]);
+  } catch (error) {
+    console.error("Case workflow HTTP write results", writes);
+    throw error;
   } finally {
     await citizen.close();
     await officer.close();

@@ -110,7 +110,7 @@ function StaffTools({
                 )
                 .map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name}
+                    <Tr>{d.name}</Tr>
                   </option>
                 ))}
             </select>
@@ -242,7 +242,7 @@ function StaffTools({
                 <p>
                   <Tr>{c.recommendation.category}</Tr>
                   {c.recommendation.subcategory && (
-                    <> · {c.recommendation.subcategory}</>
+                    <> · <Tr>{c.recommendation.subcategory}</Tr></>
                   )}{" "}
                   · <Tr>{c.recommendation.source}</Tr> ·{" "}
                   {c.recommendation.model_version}
@@ -387,7 +387,7 @@ function Detail({ id }: { id: string }) {
       <Status {...record} />
       {error && (
         <p role="alert" className="notice error-notice">
-          {error}
+          <Tr>{error}</Tr>
         </p>
       )}
       {message && (
@@ -414,8 +414,8 @@ function Detail({ id }: { id: string }) {
             <h2>{c.title}</h2>
             <p>{c.description}</p>
             <p className="muted">
-              {c.tracking_id} · {c.category} ·{" "}
-              {c.department || "Department review pending"}
+              {c.tracking_id} · <Tr>{c.category}</Tr> ·{" "}
+              <Tr>{c.department || "Department review pending"}</Tr>
             </p>
             <p>
               <Tr>Submitted on</Tr> · {new Date(c.created_at).toLocaleString()}

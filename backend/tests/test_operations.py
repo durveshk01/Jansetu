@@ -119,6 +119,34 @@ def test_revocation_and_profile_validation(http):
     assert http.get(patch, headers=second).json()["language"] == "mr"
 
 
+def test_authenticated_password_change_replaces_sessions(http):
+    data, old = signup(http)
+    current = data["password"]
+    replacement = uuid4().hex
+    changed = (
+        http.post(
+            "/api/auth/change-password",
+            headers=old,
+            json={"current_password": current, "new_password": replacement},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert http.get("/api/auth/me", headers=old).status_code == 401
+    assert (
+        http.get(
+            "/api/auth/me",
+            headers={"Authorization": "Bearer " + changed["access_token"]},
+        ).status_code
+        == 200
+    )
+    assert (
+        http.post("/api/auth/login", json={**data, "password": replacement}).status_code
+        == 200
+    )
+    assert http.post("/api/auth/login", json=data).status_code == 401
+
+
 def test_information_request_and_classification_review(http):
     _, owner = signup(http)
     manager = staff(http)
@@ -142,6 +170,10 @@ def test_information_request_and_classification_review(http):
     ).json()
     assert resumed["status"] == "UNDER REVIEW" and not resumed["sla_paused"]
     assert resumed["timeline"][-1]["previous_status"] == "AWAITING INFORMATION"
+    assert any(
+        n["title"] == "Citizen replied" and case["tracking_id"] in n["message"]
+        for n in http.get("/api/notifications", headers=manager).json()
+    )
     override = "/api/admin/complaints/" + case["id"] + "/classification"
     correction = {
         "category": "Traffic",
@@ -158,6 +190,45 @@ def test_information_request_and_classification_review(http):
     assert http.get("/api/audit/" + case["id"] + "/verify", headers=owner).json()[
         "valid"
     ]
+
+
+def test_reopened_case_uses_reviewed_priority_and_notifies_assignee(http):
+    _, citizen = signup(http)
+    case = http.post("/api/complaints", headers=citizen, json=filing()).json()
+    officer = staff(http, "officer")
+    officer_id = http.get("/api/auth/me", headers=officer).json()["id"]
+    path = "/api/complaints/" + case["id"]
+    admin_path = "/api/admin/complaints/" + case["id"]
+    http.post(
+        admin_path + "/assign", headers=officer, json={"officer_id": officer_id}
+    ).raise_for_status()
+    http.post(
+        admin_path + "/classification",
+        headers=staff(http),
+        json={
+            "category": case["category"],
+            "priority": "Critical",
+            "reason": "Inspected by supervisor",
+        },
+    ).raise_for_status()
+    for target in ("IN PROGRESS", "RESOLVED"):
+        http.post(
+            path + "/update-status",
+            headers=officer,
+            json={"status": target, "note": "Repair checked"},
+        ).raise_for_status()
+    result = http.post(
+        path + "/reopen", headers=citizen, json={"reason": "Issue returned"}
+    )
+    result.raise_for_status()
+    reopened = result.json()
+    opened_at = datetime.fromisoformat(reopened["timeline"][-1]["created_at"])
+    due_at = datetime.fromisoformat(reopened["deadline"])
+    assert abs((due_at - opened_at) - timedelta(hours=4)) < timedelta(seconds=2)
+    assert any(
+        n["title"] == "Reopened" and case["tracking_id"] in n["message"]
+        for n in http.get("/api/notifications", headers=officer).json()
+    )
 
 
 def test_paused_and_delayed_escalation(http, monkeypatch):
