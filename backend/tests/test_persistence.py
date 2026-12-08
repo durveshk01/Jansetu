@@ -14,7 +14,7 @@ from PIL import Image
 
 
 @contextmanager
-def running_api(env):
+def running_api():
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -31,7 +31,25 @@ def running_api(env):
             "--no-access-log",
         ],
         cwd=Path(__file__).resolve().parents[1],
-        env=env,
+        env={
+            key: os.environ[key]
+            for key in (
+                "PATH",
+                "SYSTEMROOT",
+                "WINDIR",
+                "TEMP",
+                "TMP",
+                "TMPDIR",
+                "LANG",
+                "ENV",
+                "DATABASE_URL",
+                "SECRET_KEY",
+                "ATTACHMENT_STORAGE",
+                "DEMO_MODE",
+                "SEED_DEMO_DATA",
+            )
+            if key in os.environ
+        },
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -59,20 +77,23 @@ def running_api(env):
         process.wait(timeout=15)
 
 
-def test_restart_preserves_tracking_history_and_evidence(tmp_path):
-    env = {
-        **os.environ,
+def test_restart_preserves_tracking_history_and_evidence(tmp_path, monkeypatch):
+    for key, value in {
         "ENV": "test",
         "DEMO_MODE": "false",
         "SEED_DEMO_DATA": "false",
         "SECRET_KEY": secrets.token_urlsafe(48),
         "ATTACHMENT_STORAGE": "database",
-    }
+    }.items():
+        monkeypatch.setenv(key, value)
     test_url = os.getenv("TEST_DATABASE_URL", "")
-    env["DATABASE_URL"] = (
-        test_url
-        if test_url.startswith("postgres")
-        else "sqlite:///" + (tmp_path / "durable.db").as_posix()
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        (
+            test_url
+            if test_url.startswith("postgres")
+            else "sqlite:///" + (tmp_path / "durable.db").as_posix()
+        ),
     )
     identity = {
         "email": f"restart-{secrets.token_hex(8)}@example.org",
@@ -81,7 +102,7 @@ def test_restart_preserves_tracking_history_and_evidence(tmp_path):
     image = BytesIO()
     Image.new("RGB", (6, 4), "green").save(image, "PNG")
     raw = image.getvalue()
-    with running_api(env) as client:
+    with running_api() as client:
         assert client.get("/api/config").json()["demo"] is False
         response = (
             client.post("/api/auth/register", json={**identity, "name": "Restart test"})
@@ -112,7 +133,7 @@ def test_restart_preserves_tracking_history_and_evidence(tmp_path):
             .raise_for_status()
             .json()
         )
-    with running_api(env) as restarted:
+    with running_api() as restarted:
         response = (
             restarted.post("/api/auth/login", json=identity).raise_for_status().json()
         )

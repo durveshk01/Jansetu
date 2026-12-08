@@ -2,6 +2,16 @@
 import { usePortal } from "./PortalContext";
 
 const messages: Record<string, [string, string]> = {
+  "JanSetu is an independent civic reporting service. Contact the responsible authority for official guidance.":
+    [
+      "जनसेतु नागरिक समस्याएँ दर्ज करने की एक स्वतंत्र सेवा है। आधिकारिक मार्गदर्शन के लिए संबंधित प्राधिकरण से संपर्क करें।",
+      "जनसेतू ही नागरी समस्या नोंदवण्याची स्वतंत्र सेवा आहे. अधिकृत मार्गदर्शनासाठी संबंधित प्राधिकरणाशी संपर्क साधा.",
+    ],
+  "Citizens can report local issues and follow their progress. Department staff can coordinate repairs and publish updates on each complaint.":
+    [
+      "नागरिक स्थानीय समस्याएँ दर्ज करके उनकी प्रगति देख सकते हैं। विभागीय कर्मचारी मरम्मत का समन्वय कर सकते हैं और हर शिकायत पर जानकारी दे सकते हैं।",
+      "नागरिक स्थानिक समस्या नोंदवून त्यांच्या प्रगतीचा मागोवा घेऊ शकतात. विभागीय कर्मचारी दुरुस्तीचे नियोजन करून प्रत्येक तक्रारीची अद्यतने देऊ शकतात.",
+    ],
   "Officer workload": ["अधिकारीवार कार्यभार", "अधिकाऱ्यांनुसार कामाचा भार"],
   "Find schemes on myScheme": [
     "myScheme पर योजनाएँ खोजें",

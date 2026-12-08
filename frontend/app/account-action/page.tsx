@@ -77,7 +77,7 @@ export default function AccountAction() {
             {message}
           </p>
         ) : config.data.email_enabled || action ? (
-          <form className="card form" onSubmit={submit}>
+          <form className="card form" method="post" onSubmit={submit}>
             {!action && (
               <Field
                 id="email"

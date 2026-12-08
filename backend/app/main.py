@@ -228,6 +228,7 @@ def portal_config() -> dict:
     return {
         "demo": False,
         "environment": settings().env,
+        "release": os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("JANSETU_RELEASE_SHA"),
         "email_enabled": settings().email_enabled,
         "anchoring": bool(config() and os.getenv("BLOCKCHAIN_PRIVATE_KEY")),
     }

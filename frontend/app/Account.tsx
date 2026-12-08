@@ -9,7 +9,7 @@ import { usePortal } from "./PortalContext";
 import { Field, Shell } from "./PortalUI";
 
 export default function Account({ register = false }: { register?: boolean }) {
-  const { signIn, t, language } = usePortal();
+  const { signIn, t, language, pending } = usePortal();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export default function Account({ register = false }: { register?: boolean }) {
   }
   return (
     <Shell account title={title}>
-      <form className="card form" onSubmit={submit}>
+      <form className="card form" method="post" onSubmit={submit}>
         {error && (
           <p className="notice error-notice" role="alert">
             {error}
@@ -94,7 +94,7 @@ export default function Account({ register = false }: { register?: boolean }) {
           minLength={register ? 10 : 1}
           required
         />
-        <button className="btn" disabled={busy}>
+        <button className="btn" disabled={busy || pending}>
           {busy ? "…" : title}
         </button>
         <p className="account-switch">

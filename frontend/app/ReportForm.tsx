@@ -97,7 +97,6 @@ export default function ReportForm({ category }: { category?: string }) {
         ...JSON.parse(payload),
         submission_key: submission.current.key,
       });
-      setResult(complaint);
       setReview(undefined);
       setSimilar([]);
       submission.current = { payload: "", key: "" };
@@ -121,6 +120,7 @@ export default function ReportForm({ category }: { category?: string }) {
           );
         }
       }
+      setResult(complaint);
       form.reset();
       setCoords({ lat: "", lon: "" });
     } catch (e) {

@@ -19,7 +19,15 @@ test("citizen report, officer assignment and citizen timeline", async ({
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const [loginResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/auth/login" &&
+          response.request().method() === "POST",
+      ),
+      page.getByRole("button", { name: "Sign in", exact: true }).click(),
+    ]);
+    expect(loginResponse.status()).toBe(200);
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   }
   try {
@@ -43,13 +51,11 @@ test("citizen report, officer assignment and citizen timeline", async ({
     await expect(
       citizen.getByText("Routing assistance", { exact: true }),
     ).toBeVisible();
-    await citizen
-      .getByLabel("Evidence (optional)")
-      .setInputFiles({
-        name: "junction.png",
-        mimeType: "image/png",
-        buffer: png,
-      });
+    await citizen.getByLabel("Evidence (optional)").setInputFiles({
+      name: "junction.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
     await citizen.getByRole("button", { name: "Submit complaint" }).click();
     const tracking = citizen.getByRole("link", { name: /JS-/ });
     await tracking.click();

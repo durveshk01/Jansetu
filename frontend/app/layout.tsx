@@ -14,6 +14,12 @@ const geist = localFont({
 });
 
 export const metadata: Metadata = {
+  other: {
+    "jansetu-release":
+      process.env.VERCEL_GIT_COMMIT_SHA ||
+      process.env.JANSETU_RELEASE_SHA ||
+      "local",
+  },
   title: "JanSetu | Citizen Services",
   description:
     "Report local issues, follow your requests and explore citizen services with JanSetu.",
@@ -56,9 +62,8 @@ export default function RootLayout({
               </div>
               <p>
                 <Tr>
-                  JanSetu is an educational prototype. Sample records are
-                  fictional. For official guidance, contact the relevant
-                  authority.
+                  JanSetu is an independent civic reporting service. Contact the
+                  responsible authority for official guidance.
                 </Tr>
               </p>
             </div>
