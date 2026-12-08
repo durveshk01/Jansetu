@@ -5,6 +5,8 @@ from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
+from .sla import PRIORITY_HOURS
+
 
 @lru_cache
 def load_model():
@@ -191,11 +193,10 @@ def priority(text, category, affected=1, duplicates=0):
         if category != "Other civic problems"
         else "Low"
     )
-    hours = {"Critical": 4, "High": 24, "Medium": 72, "Low": 168}[level]
     return {
         "priority": level,
         "urgent": level in {"High", "Critical"},
-        "sla_hours": hours,
+        "sla_hours": PRIORITY_HOURS[level],
         "reason": f"{level} suggestion based on safety keywords, category and reported impact ({affected} people); this is not an emergency assessment.",
     }
 

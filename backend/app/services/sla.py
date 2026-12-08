@@ -3,6 +3,7 @@ from datetime import UTC, datetime, time, timedelta, timezone
 from ..settings import settings
 
 IST = timezone(timedelta(hours=5, minutes=30))
+PRIORITY_HOURS = {"Critical": 4, "High": 24, "Medium": 72, "Low": 168}
 
 
 def utc(value: datetime) -> datetime:

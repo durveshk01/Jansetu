@@ -1,54 +1,50 @@
-# Deploy the JanSetu demo
+# Deploy and operate JanSetu
 
-The live demo uses **Vercel Hobby** for both applications and **Neon Free** for PostgreSQL. The deployments were published from clean Git archives with the Vercel CLI. The steps below also work for a new installation using the dashboards. [Live portal](https://jansetu-bay.vercel.app) | [API readiness](https://jansetu-api.vercel.app/ready) | [Verification](docs/verification.md)
+The production frontend is `jansetu-civic` and its API is `jansetu-civic-api`. Neon hosts the operational database in an existing project with a separate migration login and runtime login. Public service origins are assigned by Vercel and can differ from project names. [Portal](https://jansetu-civic-six.vercel.app) · [Readiness](https://jansetu-civic-api.vercel.app/ready)
 
-## 1. Prepare the database
+## Database and evidence
 
-1. In Neon Console, choose **New project**, select **Free**, name the project and enable PostgreSQL. The deployed JanSetu database is in AWS US East 2.
-2. Open **Connect** and turn connection pooling off. Set the direct connection string, including its TLS parameters, as `DATABASE_URL` in a local administrative shell.
-3. From a checkout of the release, open `backend`, install `requirements.txt`, then run the following before deploying the API. Repeat the migration and drift checks on later schema releases.
+1. Create an isolated PostgreSQL database with TLS. Give a migration login schema creation rights. Give a distinct runtime login database connection and schema usage. Revoke public schema creation. Keep the direct migration URL in a trusted release environment.
+2. From `backend`, install `requirements.txt` with Python 3.12. Set the direct migration URL as `DATABASE_URL`. Run `python -m alembic upgrade head` and `python -m alembic check`.
+3. Set `APPLICATION_ROLE` to the runtime login name. Run `python ../scripts/grant_runtime.py`. Verify that the runtime login can read `alembic_version` and `departments` and lacks schema creation and complaint deletion privileges.
+4. Use the pooled runtime URL for the API. Select `ATTACHMENT_STORAGE=database` on serverless hosts. Back up the database, including binary evidence. For a filesystem deployment, back up and mount the private evidence volume separately. [Migration history and legacy evidence](docs/database.md)
 
-```sh
-python -m alembic upgrade head
-python -m alembic check
-```
+## Hosting and configuration
 
-4. For this fictional demo, set `ENV=demo` and `DEMO_MODE=true` and run `python -c "from app.seed import seed; seed()"`. In the Neon connection dialog, turn pooling on and copy the pooled URL for the API. Keep both connection strings in private settings.
+Connect the two Vercel projects to the repository, with roots `frontend` and `backend`, framework presets Next.js and FastAPI and production branch `production`. Set variables in the corresponding production environment. Redeploy after changing them. The backend reads process variables. Next.js embeds the public API origin at build time.
 
-The free project reported 1 GB storage and scale-to-zero when idle. Check the current allowance before creating another installation. [Neon pricing](https://neon.com/pricing)
-
-## 2. Deploy the FastAPI service
-
-In Vercel, use a Hobby team and choose **Add New > Project**. Import the repository, select `backend` as **Root Directory** and choose **FastAPI**. For a CLI upload of the contents of `backend` alone, use `.` as the project root instead. The entrypoint is `app/main.py`. The committed Vercel configuration includes the classifier artifact.
-
-Set these **Production** environment variables before deploying.
-
-| Variable | Demo value |
+| Variable | Setting or meaning |
 | --- | --- |
-| `ENV`, `DEMO_MODE` | `demo`, `true` |
-| `DATABASE_URL` | Pooled Neon URL as a secret |
-| `SECRET_KEY` | Private random signing key as a secret |
-| `ESCALATION_TOKEN` | A separate random secret, also used by the GitHub workflow |
-| `ATTACHMENT_STORAGE` | `database` to retain evidence across function restarts |
-| `CORS_ORIGINS` | Exact HTTPS frontend origin, currently `https://jansetu-bay.vercel.app` |
+| `ENV`, `DEMO_MODE`, `SEED_DEMO_DATA` | Use `production`, `false`, `false`. The last two default to false. Production checks for legacy demo seeds on startup |
+| `DATABASE_URL` | Private pooled PostgreSQL URL for the API. Use a direct migration URL in the migration job |
+| `SECRET_KEY`, `JWT_EXPIRE_MINUTES` | Independently generated signing secret of at least 32 characters. This installation uses 120-minute sessions |
+| `CORS_ORIGINS` | Exact permitted HTTPS portal origins. The first origin is used for account action links. Production uses `https://jansetu-civic-six.vercel.app` |
+| `NEXT_PUBLIC_API_URL` | Set on the frontend to `https://jansetu-civic-api.vercel.app` for this installation |
+| `ATTACHMENT_STORAGE`, `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Choose `database` or private persistent `filesystem`. Application default is 10 MiB. Vercel caps files at 4 MiB and demo mode further limits uploads |
+| `SLA_CATEGORY_HOURS`, `SLA_DEPARTMENT_HOURS` | JSON objects mapping exact category or department names to target hours. The shorter configured target wins. High and critical urgency retain their shorter caps |
+| `SLA_HOLIDAYS` | JSON array of local dates, for example `["2027-01-26"]`. Excludes configured Indian calendar dates. Timestamps are stored in UTC |
+| `ESCALATION_TOKEN` | Private random scheduler bearer secret. Configure the same value in GitHub Actions |
+| `RESEND_API_KEY`, `NOTIFICATION_FROM` | Optional Resend secret and a verified sender. Both must be set for email verification and recovery. Complaint email also requires a verified recipient and opt-in. SMS has no provider adapter in this release |
+| `BLOCKCHAIN_RPC_URL`, `BLOCKCHAIN_CONTRACT_ADDRESS`, `BLOCKCHAIN_PRIVATE_KEY`, `BLOCKCHAIN_CONFIRMATIONS` | Optional EVM settings. Install `requirements-chain.txt`, fund a dedicated signer, authorize it in the contract and set confirmation depth. Never publish a signing key |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Optional administrative CLI inputs. Omit the password to use its hidden prompt |
+| `JANSETU_RELEASE_SHA` | For a manual clean-source deployment, set this to the source commit on both services and at frontend build time. Git deployments use `VERCEL_GIT_COMMIT_SHA` |
+| `PORT` | Container listen port, default 8000 for the API |
 
-Generate independent random keys, for example with Python's `secrets.token_urlsafe(48)`. Store values in provider secret fields. For a private installation, use a separate database, `ENV=production`, `DEMO_MODE=false` and the administrator bootstrap CLI documented in the README.
+The optional Render blueprint uses Docker and private database evidence. Its default startup command runs Alembic, so complete migrations with the migration login before starting a least-privilege runtime. Compose in this repository is for local demonstration.
 
-Click **Deploy**, copy the stable production origin and verify both `/health` and `/ready`. The deployed API origin is `https://jansetu-api.vercel.app`. [Vercel FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) | [Vercel Hobby](https://vercel.com/docs/plans/hobby)
+## Delivery and scheduling
 
-## 3. Deploy the portal
+The GitHub environment `jansetu-production` allows the `main` branch. Set its secret `MIGRATION_DATABASE_URL` and variable `APPLICATION_ROLE`. Set repository variables `CIVIC_GIT_DELIVERY=true`, `API_BASE_URL` and `PORTAL_ORIGIN`. After CI passes on main, the publication job checks release order, migrates PostgreSQL, applies runtime grants and advances the `production` branch by fast-forward. Vercel's Git integration builds the two project roots. The final job checks the revision actually serving both origins, readiness, CORS and operational reporting.
 
-1. Create or open the JanSetu frontend project in the same Hobby team. Select the **Next.js** preset and `frontend` as the root relative to the Git repository.
-2. Add `NEXT_PUBLIC_API_URL` to Production with the stable API origin. Deploy after setting it, since Next.js embeds the value at build time.
-3. If the assigned production hostname differs from the configured frontend origin, update the API's `CORS_ORIGINS` and redeploy the API.
-4. Sign in using the fictional credentials shown by the demo and submit a test complaint. To repeat the hosted browser scenarios, set `WEB_URL` to the frontend origin and run `npm run test:e2e` in `qa` with Playwright Chromium installed.
+Set the repository secret `ESCALATION_TOKEN` to match the API. The workflow requests a run at minute 17 of every UTC hour. Actual dispatch depends on GitHub. Each run catches up eligible cases in bounded batches and services the email outbox. A manual dispatch can recover from a missed run. Check both the Action response count and the server-side escalation history. [CI](.github/workflows/ci.yml) · [Scheduler](.github/workflows/escalations.yml)
 
-## 4. Enable escalation and repeat the smoke test
+## Acceptance and recovery
 
-1. In GitHub, open **Settings > Secrets and variables > Actions**. Set the repository variable `API_BASE_URL` to the stable API origin and the repository secret `ESCALATION_TOKEN` to the same value configured on the API.
-2. Open **Actions > Escalate overdue complaints > Run workflow** on `main`. Inspect the response count. The cron expression requests a run at minute 17 of each UTC hour. GitHub controls actual dispatch time.
-3. Set `SMOKE_EMAIL` and `SMOKE_PASSWORD` for a fictional test citizen. From the repository root run `bash scripts/smoke.sh "$API_BASE_URL"`. It signs in, creates a complaint and checks that the citizen can find it.
+For a logical recovery rehearsal on database-backed evidence, use a trusted workstation with Docker and the backend Python dependencies. Set libpq's `PGHOST` to the direct database endpoint and supply `PGDATABASE`, `PGUSER` and `PGPASSWORD` from the secret store. Set `PGSSLROOTCERT` to a trusted PEM bundle if the local libpq installation needs it. Run `python scripts/verify_restore.py`. The command takes one read-only snapshot, restores the public schema into a temporary PostgreSQL container using memory-backed storage, compares counts and checks every active evidence digest. The container opens no listening TCP port. Reapply runtime grants when restoring to a replacement service. Provider backup retention and point-in-time recovery are separate settings.
 
-## Docker hosts
-
-The API image remains available for Koyeb or Render. Use the repository root as build context, `backend/Dockerfile` as the Dockerfile and `/ready` for health checks. The default container command runs migrations before Uvicorn and honors `PORT`. Use private persistent storage for filesystem uploads or select the database attachment mode. Koyeb onboarding did not offer service creation during this release. The live installation uses the existing Vercel Hobby team. [Render free instances](https://render.com/docs/free) | [Koyeb instances](https://www.koyeb.com/docs/reference/instances)
+- Run `python scripts/verify_production.py API_ORIGIN PORTAL_ORIGIN COMMIT_SHA` with the actual origins and full release SHA. Check a citizen registration, the resulting timeline, an officer assignment, resolution, feedback and a byte-matching authorized download.
+- Use dedicated verification accounts with the database flag set before filing any synthetic cases. The browser suite accepts `JANSETU_QA_<ROLE>_EMAIL` and `JANSETU_QA_<ROLE>_PASSWORD` for CITIZEN, OFFICER, ADMIN and REGISTRATION. Supply a fresh registration identity. Set `JANSETU_QA_LIVE=1` and `WEB_URL`. Retire these accounts after the check. Privileged accounts are created only through a trusted operator.
+- If readiness returns 503, check the migration revision, runtime grants and database connectivity. A healthy process alone cannot establish readiness.
+- If sign-in or uploads fail in the browser, check the portal's actual alias, the API's response to its preflight, the built API URL and the HTTP status. A 413 means the provider or application body limit was reached. A 409 on download means the stored digest disagrees with the bytes.
+- For delayed email, inspect the notification's provider status, opt-in and verified address. Provider acceptance and final mailbox delivery are separate. A missing email configuration leaves in-app notifications operational.
+- For a deployment regression, restore the previous compatible Vercel deployments. Review schema compatibility before rolling back application code. Restore database backups to an isolated database and check evidence before switching the runtime connection. [Release verification](docs/verification.md)

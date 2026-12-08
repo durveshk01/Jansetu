@@ -47,7 +47,7 @@ export default function Account({ register = false }: { register?: boolean }) {
       <form className="card form" method="post" onSubmit={submit}>
         {error && (
           <p className="notice error-notice" role="alert">
-            {error}
+            <Tr>{error}</Tr>
           </p>
         )}
         <Field
@@ -99,12 +99,9 @@ export default function Account({ register = false }: { register?: boolean }) {
         </button>
         <p className="account-switch">
           {!register && (
-            <>
-              <Link href="/account-action">
-                {t("Forgot password?", "पासवर्ड भूल गए?", "संकेतशब्द विसरलात?")}
-              </Link>
-              <br />
-            </>
+            <Link href="/account-action">
+              {t("Forgot password?", "पासवर्ड भूल गए?", "संकेतशब्द विसरलात?")}
+            </Link>
           )}
           <Link href={register ? "/login" : "/register"}>
             <Tr>

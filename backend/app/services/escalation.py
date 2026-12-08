@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Complaint, User
-from .delivery import notify
+from .delivery import notify, review_recipients
 from .workflow import TERMINAL, record_event
 
 
@@ -23,6 +23,11 @@ def escalate(
             Complaint.paused_at.is_(None),
             Complaint.escalated_at.is_(None),
             Complaint.status.not_in(TERMINAL),
+            Complaint.citizen_id.not_in(
+                select(User.id).where(
+                    User.verification_account.is_(True), User.disabled.is_(True)
+                )
+            ),
         )
         .order_by(Complaint.deadline, Complaint.id)
         .limit(limit)
@@ -41,32 +46,7 @@ def escalate(
             "The service deadline passed. Escalated for department review.",
             at,
         )
-        owner = db.get(User, case.citizen_id)
-        recipients_scope = (
-            User.verification_account == bool(owner and owner.verification_account),
-            User.disabled.is_(False),
-        )
-        managers = (
-            db.scalars(
-                select(User.id).where(
-                    *recipients_scope,
-                    User.role == "department_manager",
-                    User.department_id == case.department_id,
-                )
-            ).all()
-            if case.department_id
-            else []
-        )
-        recipients = (
-            managers
-            or db.scalars(
-                select(User.id).where(
-                    *recipients_scope,
-                    User.role.in_(("government_administrator", "super_administrator")),
-                )
-            ).all()
-        )
-        for recipient in recipients:
+        for recipient in review_recipients(db, case):
             notify(
                 db,
                 recipient,

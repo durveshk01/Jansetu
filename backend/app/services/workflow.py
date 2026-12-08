@@ -7,7 +7,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from ..models import AuditRecord, Complaint, StatusHistory, User
-from .delivery import notify
+from .delivery import notify, review_recipients
 from .sla import deadline_after, remaining_time, utc
 
 STAFF = (
@@ -147,6 +147,12 @@ def record_event(
             event,
             stamp,
         )
+        if actor == case.citizen_id and event in {"PUBLIC_UPDATE", "REOPENED"}:
+            title = "Citizen replied" if event == "PUBLIC_UPDATE" else "Reopened"
+            for recipient in review_recipients(db, case, prefer_assignee=True):
+                notify(
+                    db, recipient, title, f"{case.tracking_id}: {note}", event, stamp
+                )
 
 
 def transition(case: Complaint, target: str, at: datetime | None = None) -> None:

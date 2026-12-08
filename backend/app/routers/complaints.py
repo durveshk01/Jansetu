@@ -17,7 +17,7 @@ from ..security import current_user, get_db, roles
 from ..services.ai import CATEGORIES, classify, priority
 from ..services.complaints import serialize
 from ..services.evidence import checked_name, private_path, read_evidence
-from ..services.sla import case_deadline
+from ..services.sla import PRIORITY_HOURS, case_deadline
 from ..services.workflow import STAFF, get_case, record_event, scoped, transition
 from ..settings import settings
 
@@ -214,11 +214,16 @@ def reopen(
     case.status = "REOPENED"
     case.resolved_at = case.escalated_at = None
     department = db.get(Department, case.department_id) if case.department_id else None
+    hours = PRIORITY_HOURS.get(case.priority)
+    if hours is None:  # Unrecognized priorities on older records.
+        hours = priority(case.description, case.category, case.affected_people)[
+            "sla_hours"
+        ]
     case.deadline = case_deadline(
         datetime.now(UTC),
         case.category,
         department.name if department else "",
-        priority(case.description, case.category, case.affected_people)["sla_hours"],
+        hours,
     )
     record_event(db, case, user.id, "REOPENED", data.reason)
     db.commit()
